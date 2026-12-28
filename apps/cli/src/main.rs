@@ -457,6 +457,9 @@ enum Commands {
         /// Restrict all MCP output writes to paths inside these directories (repeatable)
         #[arg(long = "write-root")]
         write_roots: Vec<PathBuf>,
+        /// Allow unrestricted filesystem access when no read/write roots are supplied
+        #[arg(long)]
+        allow_unrestricted: bool,
         /// Disable and hide all mutating/exporting MCP tools (inspection only)
         #[arg(long)]
         read_only: bool,
@@ -1222,11 +1225,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Commands::Mcp {
             read_roots,
             write_roots,
+            allow_unrestricted,
             read_only,
             max_file_mb,
         } => {
-            let policy =
-                mcp::McpSecurityPolicy::new(read_roots, write_roots, read_only, max_file_mb)?;
+            let policy = mcp::McpSecurityPolicy::new(
+                read_roots,
+                write_roots,
+                read_only,
+                max_file_mb,
+                allow_unrestricted,
+            )?;
             mcp::serve_stdio(&policy)?;
         }
     }
