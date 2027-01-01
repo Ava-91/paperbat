@@ -6,8 +6,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use pdf_core::{
     CertSignOptions, CompressOptions, CompressPreset, CropMargins, FormFieldKind,
     HeaderFooterConfig, ImageExportFormat, NewFormField, NewIdentity, NormalizedRect,
-    PageSizePreset, PageTransform, ProtectPermissions, RedactPreset, RgbColor,
-    SignatureExtractOptions, SigningIdentity, SigningTime, TemplateKind, TextEditStyle,
+    PageSizePreset, PageTransform, PdfALevel, PreflightProfile, ProtectPermissions, RedactPreset,
+    RgbColor, SignatureExtractOptions, SigningIdentity, SigningTime, TemplateKind, TextEditStyle,
     add_bookmark, add_form_field, add_header_footer_bates, add_highlight_rect, add_redact_rect,
     add_stamp, add_sticky_note, add_text_annotation, add_watermark, burst_pdf, compare_pdfs,
     compare_pdfs_all_pages, compress_pdf, create_identity_pkcs12, create_sample_pdf,
@@ -17,11 +17,11 @@ use pdf_core::{
     extract_text, fill_form_fields, find_and_replace_text, flatten_pdf, images_to_pdf,
     insert_blank_page, insert_file_pages_after, insert_image_on_page, inspect_page_elements,
     inspect_pdf, inspect_signatures, list_bookmarks, list_form_fields, merge_pdfs,
-    ocr_pdf_with_options, ocr_status_with_models_dir, parse_page_ranges, preflight_audit,
-    protect_pdf_with_permissions, redact_text_patterns, reorder_and_transform, resize_pages,
-    rotate_pages, sanitize_pdf_deep, search_text, sign_pdf_with_certificate, split_pdf,
-    split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf,
-    write_identity_file,
+    ocr_pdf_with_options, ocr_status_with_models_dir, parse_page_ranges,
+    preflight_audit_with_profile, protect_pdf_with_permissions, redact_text_patterns,
+    reorder_and_transform, resize_pages, rotate_pages, sanitize_pdf_deep, search_text,
+    sign_pdf_with_certificate, split_pdf, split_pdf_by_bookmarks, stamp_signature_png_pages,
+    summarize_pdf, unlock_pdf, validate_pdfa, write_identity_file,
 };
 use pdf_core::{DETECTION_MODEL_FILE, OCRS_MODELS_URL, OcrRunOptions, RECOGNITION_MODEL_FILE};
 use std::collections::HashMap;
@@ -503,6 +503,18 @@ enum Commands {
     /// Run a print & archival preflight audit (fonts, images, metadata, encryption, score)
     Preflight {
         input: PathBuf,
+        /// Profile: standard, screen, print-300dpi, pdfa-1b, pdfa-2b, or pdfa-3b
+        #[arg(long, default_value = "standard")]
+        profile: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Validate a PDF against core ISO 19005 PDF/A-1b, PDF/A-2b, or PDF/A-3b rules
+    ValidatePdfa {
+        input: PathBuf,
+        /// PDF/A level: 1b, 2b, or 3b
+        #[arg(long, default_value = "1b")]
+        level: String,
         #[arg(long)]
         json: bool,
     },
@@ -1566,12 +1578,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
-        Commands::Preflight { input, json } => {
-            let report = preflight_audit(&input)?;
+        Commands::Preflight {
+            input,
+            profile,
+            json,
+        } => {
+            let prof = PreflightProfile::from_name(&profile).ok_or_else(|| {
+                format!(
+                    "Unknown preflight profile '{profile}'. Expected: standard, screen, print-300dpi, pdfa-1b, pdfa-2b, or pdfa-3b"
+                )
+            })?;
+            let report = preflight_audit_with_profile(&input, prof)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&report)?);
             } else {
-                println!("Preflight Score: {}/100", report.score);
+                println!("Preflight Score: {}/100 (profile: {profile})", report.score);
                 println!(
                     "PDF {} | {} pages | {} | Encrypted: {}",
                     report.pdf_version,
@@ -1593,6 +1614,38 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     println!("Issues:");
                     for issue in &report.issues {
                         println!("  - {issue}");
+                    }
+                }
+            }
+        }
+        Commands::ValidatePdfa { input, level, json } => {
+            let parsed = PdfALevel::from_name(&level)
+                .ok_or_else(|| format!("Unknown PDF/A level '{level}'. Expected: 1b, 2b, or 3b"))?;
+            let report = validate_pdfa(&input, parsed)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                println!(
+                    "PDF/A-{level}: {} | PDF {} | XMP: {} | OutputIntent: {}",
+                    if report.compliant {
+                        "COMPLIANT"
+                    } else {
+                        "NON-COMPLIANT"
+                    },
+                    report.pdf_version,
+                    report.has_xmp_metadata,
+                    report.has_output_intent
+                );
+                if !report.errors.is_empty() {
+                    println!("Errors ({}):", report.errors.len());
+                    for err in &report.errors {
+                        println!("  - [{}] {} ({})", err.code, err.message, err.clause);
+                    }
+                }
+                if !report.warnings.is_empty() {
+                    println!("Warnings ({}):", report.warnings.len());
+                    for warn in &report.warnings {
+                        println!("  - [{}] {} ({})", warn.code, warn.message, warn.clause);
                     }
                 }
             }

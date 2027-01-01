@@ -27,6 +27,105 @@ pub struct FormFieldInfo {
     pub read_only: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PreflightProfile {
+    Standard,
+    Screen,
+    Print300Dpi,
+    PdfA1b,
+    PdfA2b,
+    PdfA3b,
+}
+
+impl PreflightProfile {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "standard" | "default" => Some(Self::Standard),
+            "screen" | "web" => Some(Self::Screen),
+            "print" | "print-300dpi" | "print300" | "300dpi" => Some(Self::Print300Dpi),
+            "pdfa-1b" | "pdfa1b" | "1b" => Some(Self::PdfA1b),
+            "pdfa-2b" | "pdfa2b" | "2b" => Some(Self::PdfA2b),
+            "pdfa-3b" | "pdfa3b" | "3b" => Some(Self::PdfA3b),
+            _ => None,
+        }
+    }
+
+    pub fn min_image_dpi(self) -> f32 {
+        match self {
+            Self::Screen => 72.0,
+            Self::Standard => 150.0,
+            Self::Print300Dpi | Self::PdfA1b | Self::PdfA2b | Self::PdfA3b => 300.0,
+        }
+    }
+
+    pub fn pdfa_level(self) -> Option<PdfALevel> {
+        match self {
+            Self::PdfA1b => Some(PdfALevel::PdfA1b),
+            Self::PdfA2b => Some(PdfALevel::PdfA2b),
+            Self::PdfA3b => Some(PdfALevel::PdfA3b),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PdfALevel {
+    PdfA1b,
+    PdfA2b,
+    PdfA3b,
+}
+
+impl PdfALevel {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "pdfa-1b" | "pdfa1b" | "1b" | "1" => Some(Self::PdfA1b),
+            "pdfa-2b" | "pdfa2b" | "2b" | "2" => Some(Self::PdfA2b),
+            "pdfa-3b" | "pdfa3b" | "3b" | "3" => Some(Self::PdfA3b),
+            _ => None,
+        }
+    }
+
+    pub fn part_number(self) -> u8 {
+        match self {
+            Self::PdfA1b => 1,
+            Self::PdfA2b => 2,
+            Self::PdfA3b => 3,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PdfASeverity {
+    Error,
+    Warning,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PdfAIssue {
+    pub code: String,
+    pub severity: PdfASeverity,
+    pub clause: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PdfAReport {
+    pub level: PdfALevel,
+    pub compliant: bool,
+    pub pdf_version: String,
+    pub declared_part: Option<String>,
+    pub declared_conformance: Option<String>,
+    pub has_xmp_metadata: bool,
+    pub has_output_intent: bool,
+    pub embedded_fonts: Vec<String>,
+    pub unembedded_fonts: Vec<String>,
+    pub errors: Vec<PdfAIssue>,
+    pub warnings: Vec<PdfAIssue>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PreflightReport {
     pub pdf_version: String,
@@ -1983,15 +2082,424 @@ fn collect_image_draw_sizes_pt(doc: &Document, page_id: ObjectId) -> HashMap<Str
     drawn
 }
 
+fn extract_xmp_value(xml: &str, key: &str) -> Option<String> {
+    let open_tag = format!("<{key}>");
+    let close_tag = format!("</{key}>");
+    if let Some(start) = xml.find(&open_tag) {
+        let rest = &xml[start + open_tag.len()..];
+        if let Some(end) = rest.find(&close_tag) {
+            let val = rest[..end].trim();
+            if !val.is_empty() {
+                return Some(val.to_string());
+            }
+        }
+    }
+    for quote in ['"', '\''] {
+        let attr = format!("{key}={quote}");
+        if let Some(start) = xml.find(&attr) {
+            let rest = &xml[start + attr.len()..];
+            if let Some(end) = rest.find(quote) {
+                let val = rest[..end].trim();
+                if !val.is_empty() {
+                    return Some(val.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn has_valid_pdfa_output_intent(doc: &Document) -> bool {
+    let Some(cat) = catalog_dict(doc) else {
+        return false;
+    };
+    let Ok(oi_obj) = cat.get(b"OutputIntents") else {
+        return false;
+    };
+    let Some(arr) = resolve_array(doc, oi_obj) else {
+        return false;
+    };
+    arr.iter().any(|item| {
+        let Some(d) = resolve_dict(doc, item) else {
+            return false;
+        };
+        let is_pdfa = d
+            .get(b"S")
+            .ok()
+            .and_then(|o| resolve_obj(doc, o))
+            .and_then(|o| o.as_name().ok())
+            .is_some_and(|n| n == b"GTS_PDFA1");
+        let has_profile = d
+            .get(b"DestOutputProfile")
+            .ok()
+            .and_then(|o| resolve_obj(doc, o))
+            .is_some_and(|o| matches!(o, Object::Stream(_)));
+        is_pdfa && has_profile
+    })
+}
+
+fn is_device_colorspace(doc: &Document, obj: &Object) -> bool {
+    let Some(resolved) = resolve_obj(doc, obj) else {
+        return false;
+    };
+    match resolved {
+        Object::Name(n) => matches!(n.as_slice(), b"DeviceRGB" | b"DeviceCMYK" | b"DeviceGray"),
+        Object::Array(arr) => arr
+            .first()
+            .and_then(|f| resolve_obj(doc, f))
+            .and_then(|o| o.as_name().ok())
+            .is_some_and(|n| matches!(n, b"DeviceRGB" | b"DeviceCMYK" | b"DeviceGray")),
+        _ => false,
+    }
+}
+
+fn stream_uses_lzw(dict: &Dictionary) -> bool {
+    match dict.get(b"Filter") {
+        Ok(Object::Name(n)) => matches!(n.as_slice(), b"LZWDecode" | b"LZW"),
+        Ok(Object::Array(arr)) => arr.iter().any(|item| {
+            item.as_name()
+                .is_ok_and(|n| matches!(n, b"LZWDecode" | b"LZW"))
+        }),
+        _ => false,
+    }
+}
+
+fn validate_pdfa_doc(doc: &Document, level: PdfALevel) -> PdfAReport {
+    let pdf_version = doc.version.clone();
+    let mut errors = Vec::new();
+    let mut warnings = Vec::new();
+
+    if doc.is_encrypted() {
+        errors.push(PdfAIssue {
+            code: "PDFA-ENC-001".to_string(),
+            severity: PdfASeverity::Error,
+            clause: "ISO 19005-1 6.1.4".to_string(),
+            message: "Encryption is forbidden in PDF/A documents.".to_string(),
+        });
+    }
+
+    let mut embedded_set = BTreeSet::new();
+    let mut unembedded_set = BTreeSet::new();
+    let mut uses_device_color = false;
+    let mut has_transparency = false;
+
+    for (_page_num, page_id) in doc.get_pages() {
+        if let Ok(fonts) = doc.get_page_fonts(page_id) {
+            for (res_name, font_dict) in fonts {
+                let base_font = font_dict
+                    .get(b"BaseFont")
+                    .ok()
+                    .and_then(|o| o.as_name().ok())
+                    .map(|n| String::from_utf8_lossy(n).to_string())
+                    .unwrap_or_else(|| String::from_utf8_lossy(&res_name).to_string());
+                if is_font_embedded(doc, font_dict) {
+                    embedded_set.insert(base_font);
+                } else {
+                    unembedded_set.insert(base_font);
+                }
+            }
+        }
+
+        if let Ok(content) = Content::decode(&doc.get_page_content(page_id)) {
+            for op in &content.operations {
+                if matches!(op.operator.as_str(), "rg" | "RG" | "k" | "K" | "g" | "G") {
+                    uses_device_color = true;
+                }
+            }
+        }
+
+        if let Ok((res_opt, res_ids)) = doc.get_page_resources(page_id) {
+            let mut res_dicts: Vec<&Dictionary> = Vec::new();
+            if let Some(d) = res_opt {
+                res_dicts.push(d);
+            }
+            for rid in res_ids {
+                if let Ok(d) = doc.get_object(rid).and_then(Object::as_dict) {
+                    res_dicts.push(d);
+                }
+            }
+            for res_dict in res_dicts {
+                if let Ok(cs_entry) = res_dict.get(b"ColorSpace")
+                    && let Some(cs_dict) = resolve_dict(doc, cs_entry)
+                    && cs_dict.iter().any(|(_, v)| is_device_colorspace(doc, v))
+                {
+                    uses_device_color = true;
+                }
+                if let Ok(xobj_entry) = res_dict.get(b"XObject")
+                    && let Some(xdict) = resolve_dict(doc, xobj_entry)
+                {
+                    for (_, v) in xdict.iter() {
+                        if let Some(stream) = resolve_obj(doc, v).and_then(|o| o.as_stream().ok()) {
+                            if let Ok(cs) = stream.dict.get(b"ColorSpace")
+                                && is_device_colorspace(doc, cs)
+                            {
+                                uses_device_color = true;
+                            }
+                            if let Ok(smask) = stream.dict.get(b"SMask")
+                                && resolve_obj(doc, smask)
+                                    .and_then(|o| o.as_name().ok())
+                                    .is_none_or(|n| n != b"None")
+                            {
+                                has_transparency = true;
+                            }
+                        }
+                    }
+                }
+                if let Ok(gs_entry) = res_dict.get(b"ExtGState")
+                    && let Some(gs_dict) = resolve_dict(doc, gs_entry)
+                {
+                    for (_, v) in gs_dict.iter() {
+                        if let Some(d) = resolve_dict(doc, v) {
+                            if let Ok(smask) = d.get(b"SMask")
+                                && resolve_obj(doc, smask)
+                                    .and_then(|o| o.as_name().ok())
+                                    .is_none_or(|n| n != b"None")
+                            {
+                                has_transparency = true;
+                            }
+                            for key in [b"ca".as_slice(), b"CA".as_slice()] {
+                                if let Ok(val) = d.get(key)
+                                    && let Some(alpha) = num_from_obj(val)
+                                    && alpha < 0.999
+                                {
+                                    has_transparency = true;
+                                }
+                            }
+                            if let Ok(bm) = d.get(b"BM")
+                                && let Some(name) =
+                                    resolve_obj(doc, bm).and_then(|o| o.as_name().ok())
+                                && !matches!(name, b"Normal" | b"Compatible")
+                            {
+                                has_transparency = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let embedded_fonts: Vec<String> = embedded_set.into_iter().collect();
+    let unembedded_fonts: Vec<String> = unembedded_set.into_iter().collect();
+    if !unembedded_fonts.is_empty() {
+        errors.push(PdfAIssue {
+            code: "PDFA-FONT-001".to_string(),
+            severity: PdfASeverity::Error,
+            clause: "ISO 19005-1 6.3.5".to_string(),
+            message: format!(
+                "{} unembedded font(s): {}",
+                unembedded_fonts.len(),
+                unembedded_fonts.join(", ")
+            ),
+        });
+    }
+
+    let mut has_xmp_metadata = false;
+    let mut declared_part = None;
+    let mut declared_conformance = None;
+    if let Some(cat) = catalog_dict(doc)
+        && let Ok(meta_obj) = cat.get(b"Metadata")
+        && let Some(stream) = resolve_obj(doc, meta_obj).and_then(|o| o.as_stream().ok())
+    {
+        has_xmp_metadata = true;
+        let bytes = stream
+            .decompressed_content()
+            .unwrap_or_else(|_| stream.content.clone());
+        let xml = String::from_utf8_lossy(&bytes);
+        declared_part = extract_xmp_value(&xml, "pdfaid:part");
+        declared_conformance = extract_xmp_value(&xml, "pdfaid:conformance");
+    }
+
+    if !has_xmp_metadata {
+        errors.push(PdfAIssue {
+            code: "PDFA-XMP-001".to_string(),
+            severity: PdfASeverity::Error,
+            clause: "ISO 19005-1 6.7.2".to_string(),
+            message: "Missing XMP /Metadata stream on document catalog.".to_string(),
+        });
+    } else {
+        let expected_part = level.part_number().to_string();
+        let part_ok = declared_part.as_deref() == Some(expected_part.as_str());
+        let conf_ok = declared_conformance
+            .as_deref()
+            .is_some_and(|c| matches!(c.to_ascii_uppercase().as_str(), "A" | "B" | "U"));
+        if !part_ok || !conf_ok {
+            errors.push(PdfAIssue {
+                code: "PDFA-XMP-002".to_string(),
+                severity: PdfASeverity::Error,
+                clause: "ISO 19005-1 6.7.11".to_string(),
+                message: format!(
+                    "XMP metadata must declare pdfaid:part={expected_part} and valid pdfaid:conformance (found part={}, conformance={}).",
+                    declared_part.as_deref().unwrap_or("none"),
+                    declared_conformance.as_deref().unwrap_or("none")
+                ),
+            });
+        }
+    }
+
+    let has_output_intent = has_valid_pdfa_output_intent(doc);
+    if uses_device_color && !has_output_intent {
+        errors.push(PdfAIssue {
+            code: "PDFA-COLOR-001".to_string(),
+            severity: PdfASeverity::Error,
+            clause: "ISO 19005-1 6.2.3".to_string(),
+            message: "Device-dependent color spaces used without a GTS_PDFA1 OutputIntent and ICC /DestOutputProfile.".to_string(),
+        });
+    }
+
+    let mut has_js = false;
+    let mut has_forbidden_action = false;
+    let mut has_aa = false;
+    let mut has_lzw = false;
+    let mut has_embedded_files = false;
+
+    for obj in doc.objects.values() {
+        let dict = match obj {
+            Object::Dictionary(d) => d,
+            Object::Stream(s) => {
+                if stream_uses_lzw(&s.dict) {
+                    has_lzw = true;
+                }
+                &s.dict
+            }
+            _ => continue,
+        };
+        if dict.has(b"JavaScript")
+            || dict.has(b"JS")
+            || dict
+                .get(b"Names")
+                .ok()
+                .and_then(|o| resolve_dict(doc, o))
+                .is_some_and(|nd| nd.has(b"JavaScript"))
+        {
+            has_js = true;
+        }
+        if dict.has(b"AA") {
+            has_aa = true;
+        }
+        if dict.has(b"EmbeddedFiles")
+            || dict
+                .get(b"Names")
+                .ok()
+                .and_then(|o| resolve_dict(doc, o))
+                .is_some_and(|nd| nd.has(b"EmbeddedFiles"))
+            || dict.has(b"EF")
+        {
+            has_embedded_files = true;
+        }
+        if let Ok(subtype) = dict.get(b"S").and_then(|o| o.as_name())
+            && matches!(subtype, b"Launch" | b"Sound" | b"Movie" | b"RichMedia")
+        {
+            has_forbidden_action = true;
+        }
+        if let Ok(annot_sub) = dict.get(b"Subtype").and_then(|o| o.as_name())
+            && matches!(annot_sub, b"Sound" | b"Movie" | b"RichMedia")
+        {
+            has_forbidden_action = true;
+        }
+    }
+
+    if has_js {
+        errors.push(PdfAIssue {
+            code: "PDFA-ACT-001".to_string(),
+            severity: PdfASeverity::Error,
+            clause: "ISO 19005-1 6.6.1".to_string(),
+            message: "JavaScript (/JavaScript or /JS) is forbidden in PDF/A.".to_string(),
+        });
+    }
+    if has_forbidden_action {
+        errors.push(PdfAIssue {
+            code: "PDFA-ACT-002".to_string(),
+            severity: PdfASeverity::Error,
+            clause: "ISO 19005-1 6.6.1".to_string(),
+            message: "Launch or multimedia actions/annotations (/Launch, /Sound, /Movie, /RichMedia) are forbidden in PDF/A.".to_string(),
+        });
+    }
+    if has_aa {
+        errors.push(PdfAIssue {
+            code: "PDFA-ACT-003".to_string(),
+            severity: PdfASeverity::Error,
+            clause: "ISO 19005-1 6.6.2".to_string(),
+            message: "Additional actions (/AA) are forbidden in PDF/A.".to_string(),
+        });
+    }
+    if has_lzw {
+        errors.push(PdfAIssue {
+            code: "PDFA-FILT-001".to_string(),
+            severity: PdfASeverity::Error,
+            clause: "ISO 19005-1 6.1.10".to_string(),
+            message: "LZWDecode compression filter is forbidden in PDF/A.".to_string(),
+        });
+    }
+    if has_embedded_files {
+        match level {
+            PdfALevel::PdfA1b => errors.push(PdfAIssue {
+                code: "PDFA-EMB-001".to_string(),
+                severity: PdfASeverity::Error,
+                clause: "ISO 19005-1 6.1.11".to_string(),
+                message: "Embedded file attachments (/EmbeddedFiles) are forbidden in PDF/A-1b."
+                    .to_string(),
+            }),
+            PdfALevel::PdfA2b => warnings.push(PdfAIssue {
+                code: "PDFA-EMB-001".to_string(),
+                severity: PdfASeverity::Warning,
+                clause: "ISO 19005-2 6.8".to_string(),
+                message: "Embedded files in PDF/A-2b must themselves be PDF/A compliant."
+                    .to_string(),
+            }),
+            PdfALevel::PdfA3b => {}
+        }
+    }
+    if has_transparency && level == PdfALevel::PdfA1b {
+        errors.push(PdfAIssue {
+            code: "PDFA-TRANS-001".to_string(),
+            severity: PdfASeverity::Error,
+            clause: "ISO 19005-1 6.4".to_string(),
+            message: "Transparency (SMask, alpha < 1.0, or non-Normal blend mode) is forbidden in PDF/A-1b."
+                .to_string(),
+        });
+    }
+
+    let compliant = errors.is_empty();
+    PdfAReport {
+        level,
+        compliant,
+        pdf_version,
+        declared_part,
+        declared_conformance,
+        has_xmp_metadata,
+        has_output_intent,
+        embedded_fonts,
+        unembedded_fonts,
+        errors,
+        warnings,
+    }
+}
+
+/// Validate a PDF document against core ISO 19005 PDF/A-1b, PDF/A-2b, or PDF/A-3b rules.
+pub fn validate_pdfa(path: &Path, level: PdfALevel) -> Result<PdfAReport> {
+    let doc = crate::load::document(path)?;
+    Ok(validate_pdfa_doc(&doc, level))
+}
+
 /// Run an Acrobat-style print & archival preflight audit checking font embedding, image resolution,
 /// document metadata, encryption, and page size consistency, returning a 0-100 quality score.
 pub fn preflight_audit(path: &Path) -> Result<PreflightReport> {
+    preflight_audit_with_profile(path, PreflightProfile::Standard)
+}
+
+/// Run a configurable print or PDF/A archival preflight audit using `profile`.
+pub fn preflight_audit_with_profile(
+    path: &Path,
+    profile: PreflightProfile,
+) -> Result<PreflightReport> {
     let file_size_bytes = std::fs::metadata(path)?.len();
     let doc = crate::load::document(path)?;
     let pdf_version = doc.version.clone();
     let encrypted = doc.is_encrypted();
     let pages = doc.get_pages();
     let page_count = pages.len() as u32;
+    let min_dpi = profile.min_image_dpi();
 
     let has_info = doc
         .trailer
@@ -2079,7 +2587,7 @@ pub fn preflight_audit(path: &Path) -> Result<PreflightReport> {
                         let dpi_x = (px_w as f32) / (w_pt / 72.0).max(0.01);
                         let dpi_y = (px_h as f32) / (h_pt / 72.0).max(0.01);
                         let eff_dpi = dpi_x.min(dpi_y);
-                        if eff_dpi < 150.0 {
+                        if eff_dpi < min_dpi {
                             low_res_images.push(format!(
                                 "Page {page_num}: {xname} ({px_w}x{px_h} px, ~{:.0} DPI)",
                                 eff_dpi
@@ -2123,8 +2631,9 @@ pub fn preflight_audit(path: &Path) -> Result<PreflightReport> {
     }
     if !low_res_images.is_empty() {
         issues.push(format!(
-            "{} low-resolution image(s) below 150 DPI print threshold.",
-            low_res_images.len()
+            "{} low-resolution image(s) below {:.0} DPI print threshold.",
+            low_res_images.len(),
+            min_dpi
         ));
         let penalty = (low_res_images.len() as i32 * 5).min(20);
         score -= penalty;
@@ -2135,6 +2644,14 @@ pub fn preflight_audit(path: &Path) -> Result<PreflightReport> {
             page_sizes.len()
         ));
         score -= 5;
+    }
+    if let Some(level) = profile.pdfa_level() {
+        let pdfa = validate_pdfa_doc(&doc, level);
+        for err in &pdfa.errors {
+            issues.push(format!("[{}] {}", err.code, err.message));
+        }
+        let penalty = (pdfa.errors.len() as i32 * 10).min(40);
+        score -= penalty;
     }
 
     Ok(PreflightReport {

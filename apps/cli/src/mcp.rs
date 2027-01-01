@@ -2,19 +2,19 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pdf_core::{
     CertSignOptions, CompressOptions, CompressPreset, CropMargins, FormFieldKind,
     HeaderFooterConfig, ImageExportFormat, NewFormField, NormalizedRect, OcrRunOptions,
-    PageSizePreset, ProtectPermissions, RedactPreset, RgbColor, SignatureExtractOptions,
-    SigningIdentity, SigningTime, add_bookmark, add_form_field, add_header_footer_bates,
-    add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note, add_text_annotation,
-    add_watermark, burst_pdf, compare_pdfs, compare_pdfs_all_pages, compress_pdf,
-    create_template_pdf_localized, crop_pages, delete_bookmark, docx_to_pdf,
+    PageSizePreset, PdfALevel, PreflightProfile, ProtectPermissions, RedactPreset, RgbColor,
+    SignatureExtractOptions, SigningIdentity, SigningTime, add_bookmark, add_form_field,
+    add_header_footer_bates, add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note,
+    add_text_annotation, add_watermark, burst_pdf, compare_pdfs, compare_pdfs_all_pages,
+    compress_pdf, create_template_pdf_localized, crop_pages, delete_bookmark, docx_to_pdf,
     export_pages_to_images, export_tables_to_csv, export_tables_to_xlsx, export_to_docx,
     export_to_html, export_to_markdown, extract_signature_image, extract_tables, extract_text,
     fill_form_fields, flatten_pdf, images_to_pdf, insert_blank_page, insert_file_pages_after,
     insert_image_on_page, inspect_pdf, inspect_signatures, list_bookmarks, list_form_fields,
-    merge_pdfs, ocr_pdf_with_options, parse_page_ranges, preflight_audit,
+    merge_pdfs, ocr_pdf_with_options, parse_page_ranges, preflight_audit_with_profile,
     protect_pdf_with_permissions, redact_text_patterns, render_page_png, resize_pages,
     rotate_pages, sanitize_pdf_deep, search_text, sign_pdf_with_certificate, split_pdf,
-    split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf,
+    split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf, validate_pdfa,
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -32,6 +32,7 @@ const READ_ONLY_TOOLS: &[&str] = &[
     "pdf_bookmarks",
     "pdf_list_forms",
     "pdf_preflight",
+    "pdf_validate_pdfa",
     "pdf_compare",
     "pdf_compare_all",
     "pdf_extract_tables",
@@ -544,10 +545,29 @@ fn tool_definitions_part1() -> Value {
             },
             {
                 "name": "pdf_preflight",
-                "description": "Run a print & archival preflight audit checking fonts, image resolution, metadata, encryption, and page size consistency.",
+                "description": "Run a configurable print & archival preflight audit checking fonts, image resolution, metadata, encryption, and page size consistency.",
                 "inputSchema": {
                     "type": "object",
-                    "properties": { "path": { "type": "string" } },
+                    "properties": {
+                        "path": { "type": "string" },
+                        "profile": {
+                            "type": "string",
+                            "enum": ["standard", "screen", "print-300dpi", "pdfa-1b", "pdfa-2b", "pdfa-3b"],
+                            "default": "standard"
+                        }
+                    },
+                    "required": ["path"]
+                }
+            },
+            {
+                "name": "pdf_validate_pdfa",
+                "description": "Validate a PDF against core ISO 19005 PDF/A-1b, PDF/A-2b, or PDF/A-3b archival compliance rules.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "path": { "type": "string" },
+                        "level": { "type": "string", "enum": ["1b", "2b", "3b"], "default": "1b" }
+                    },
                     "required": ["path"]
                 }
             },
@@ -1723,7 +1743,25 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
         }
         "pdf_preflight" => {
             let path = policy.check_read_path(&get_str("path")?)?;
-            let report = preflight_audit(&path).map_err(|e| e.to_string())?;
+            let profile_name = args
+                .get("profile")
+                .and_then(Value::as_str)
+                .unwrap_or("standard");
+            let profile = PreflightProfile::from_name(profile_name).ok_or_else(|| {
+                format!(
+                    "Unknown preflight profile '{profile_name}'. Expected: standard, screen, print-300dpi, pdfa-1b, pdfa-2b, or pdfa-3b"
+                )
+            })?;
+            let report = preflight_audit_with_profile(&path, profile).map_err(|e| e.to_string())?;
+            Ok(json!([{ "type": "text", "text": to_pretty_json(&report)? }]))
+        }
+        "pdf_validate_pdfa" => {
+            let path = policy.check_read_path(&get_str("path")?)?;
+            let level_name = args.get("level").and_then(Value::as_str).unwrap_or("1b");
+            let level = PdfALevel::from_name(level_name).ok_or_else(|| {
+                format!("Unknown PDF/A level '{level_name}'. Expected: 1b, 2b, or 3b")
+            })?;
+            let report = validate_pdfa(&path, level).map_err(|e| e.to_string())?;
             Ok(json!([{ "type": "text", "text": to_pretty_json(&report)? }]))
         }
         "pdf_bookmarks" => {
@@ -2499,7 +2537,7 @@ mod tests {
             .iter()
             .filter_map(|t| t.get("name").and_then(Value::as_str))
             .collect();
-        assert_eq!(names.len(), 53);
+        assert_eq!(names.len(), 54);
         for expected in [
             "pdf_word_to_pdf",
             "pdf_template",
@@ -2511,6 +2549,7 @@ mod tests {
             "pdf_compare_all",
             "pdf_extract_tables",
             "pdf_export_tables",
+            "pdf_validate_pdfa",
             "pdf_add_bookmark",
             "pdf_delete_bookmark",
             "pdf_protect",
@@ -2552,6 +2591,14 @@ mod tests {
         assert!(dispatch_tool("pdf_export_tables", &json!({}), &ro).is_err());
         assert!(dispatch_tool("pdf_add_bookmark", &json!({}), &ro).is_err());
         assert!(dispatch_tool("pdf_delete_bookmark", &json!({}), &ro).is_err());
+        assert!(
+            dispatch_tool(
+                "pdf_validate_pdfa",
+                &json!({ "path": template.to_str().unwrap(), "level": "1b" }),
+                &ro
+            )
+            .is_ok()
+        );
         assert!(
             dispatch_tool(
                 "pdf_search",
