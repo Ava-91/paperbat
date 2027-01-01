@@ -9,15 +9,15 @@ use pdf_core::{
     ProtectPermissions, RedactPreset, RgbColor, SignatureExtractOptions, SigningIdentity,
     SigningTime, TemplateKind, TextEditStyle, add_bookmark, add_header_footer_bates,
     add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note, add_text_annotation,
-    add_watermark, burst_pdf, compare_pdfs, compress_pdf, create_identity_pkcs12,
-    create_sample_pdf, create_template_pdf_localized, crop_pages, delete_bookmark, docx_to_pdf,
-    edit_text_block_styled, export_pages_to_images, export_to_docx, export_to_html,
-    export_to_markdown, extract_signature_image, extract_text, fill_form_fields,
+    add_watermark, burst_pdf, compare_pdfs, compare_pdfs_all_pages, compress_pdf,
+    create_identity_pkcs12, create_sample_pdf, create_template_pdf_localized, crop_pages,
+    delete_bookmark, docx_to_pdf, edit_text_block_styled, export_pages_to_images, export_to_docx,
+    export_to_html, export_to_markdown, extract_signature_image, extract_text, fill_form_fields,
     find_and_replace_text, flatten_pdf, images_to_pdf, insert_blank_page,
     insert_file_pages_after, insert_image_on_page, inspect_page_elements, inspect_pdf,
     inspect_signatures, list_bookmarks, list_form_fields, merge_pdfs, ocr_pdf_with_options,
     ocr_status_with_models_dir, parse_page_ranges, preflight_audit, protect_pdf_with_permissions,
-    redact_text_patterns, reorder_and_transform, resize_pages, rotate_pages, sanitize_metadata,
+    redact_text_patterns, reorder_and_transform, resize_pages, rotate_pages, sanitize_pdf_deep,
     search_text, sign_pdf_with_certificate, split_pdf, split_pdf_by_bookmarks,
     stamp_signature_png_pages, summarize_pdf, unlock_pdf, write_identity_file,
 };
@@ -415,11 +415,13 @@ enum Commands {
         #[arg(short, long)]
         output: PathBuf,
     },
-    /// Strip hidden /Info and XMP /Metadata for privacy hygiene
+    /// Strip hidden /Info, XMP /Metadata, embedded files, JavaScript, actions, and private app data
     Sanitize {
         input: PathBuf,
         #[arg(short, long)]
         output: PathBuf,
+        #[arg(long)]
+        json: bool,
     },
     /// Run offline OCR (ocrs pure-Rust, Tesseract, or native Windows OCR) and optionally write a searchable PDF
     Ocr {
@@ -460,6 +462,13 @@ enum Commands {
         page: u32,
         #[arg(long)]
         diff_output: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Produce a structured cross-page text diff across every page of two PDFs
+    CompareAll {
+        a: PathBuf,
+        b: PathBuf,
         #[arg(long)]
         json: bool,
     },
@@ -1346,12 +1355,53 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 output.display()
             );
         }
-        Commands::Sanitize { input, output } => {
-            let stripped = sanitize_metadata(&input, &output)?;
-            println!(
-                "Stripped {stripped} metadata object(s) -> {}",
-                output.display()
-            );
+        Commands::Sanitize {
+            input,
+            output,
+            json,
+        } => {
+            let report = sanitize_pdf_deep(&input, &output)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                println!(
+                    "Sanitized {} item(s) (info:{}, xmp:{}, embedded:{}, js:{}, actions:{}, piece_info:{}) -> {}",
+                    report.total_removed,
+                    report.info_removed,
+                    report.xmp_streams_removed,
+                    report.embedded_files_removed,
+                    report.javascript_removed,
+                    report.actions_removed,
+                    report.piece_info_removed,
+                    output.display()
+                );
+            }
+        }
+        Commands::CompareAll { a, b, json } => {
+            let report = compare_pdfs_all_pages(&a, &b)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                println!(
+                    "Compared {} vs {} pages: {} changed (+{} / -{} lines)",
+                    report.pages_a,
+                    report.pages_b,
+                    report.pages_changed,
+                    report.total_added_lines,
+                    report.total_removed_lines
+                );
+                for p in &report.pages {
+                    if p.status != "unchanged" {
+                        println!(
+                            "  Page {} [{}]: +{} / -{}",
+                            p.page_number,
+                            p.status,
+                            p.added_lines.len(),
+                            p.removed_lines.len()
+                        );
+                    }
+                }
+            }
         }
         Commands::Compare {
             a,

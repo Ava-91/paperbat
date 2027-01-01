@@ -151,11 +151,12 @@ pub use organize::{
     probe_insert_file, reorder_and_transform, resize_pages, rotate_pages, split_pdf,
 };
 pub use pro_tools::{
-    CompareReport, CropMargins, DocumentAnnotation, HeaderFooterConfig, NormPoint, PdfSummary,
-    TemplateKind, add_freehand_ink, add_header_footer_bates, add_sticky_note, compare_pdfs,
+    CompareReport, CropMargins, DocumentAnnotation, DocumentDiffReport, HeaderFooterConfig,
+    NormPoint, PageDiffSummary, PdfSummary, SanitizeReport, TemplateKind, add_freehand_ink,
+    add_header_footer_bates, add_sticky_note, compare_pdfs, compare_pdfs_all_pages,
     create_template_pdf, create_template_pdf_localized, crop_page_to_rect, crop_pages,
-    delete_annotation, list_annotations, sanitize_metadata, summarize_pdf, update_annotation,
-    update_metadata,
+    delete_annotation, list_annotations, sanitize_metadata, sanitize_pdf_deep, summarize_pdf,
+    update_annotation, update_metadata,
 };
 pub use protect::{ProtectPermissions, protect_pdf, protect_pdf_with_permissions};
 pub use redact::{PatternRedactReport, RedactPreset, add_redact_rect, redact_text_patterns};

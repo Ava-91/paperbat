@@ -4,14 +4,14 @@ use pdf_core::{
     ImageExportFormat, NormalizedRect, OcrRunOptions, PageSizePreset, ProtectPermissions,
     RedactPreset, RgbColor, SignatureExtractOptions, SigningIdentity, SigningTime, add_bookmark,
     add_header_footer_bates, add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note,
-    add_text_annotation, add_watermark, burst_pdf, compare_pdfs, compress_pdf,
-    create_template_pdf_localized, crop_pages, delete_bookmark, docx_to_pdf,
+    add_text_annotation, add_watermark, burst_pdf, compare_pdfs, compare_pdfs_all_pages,
+    compress_pdf, create_template_pdf_localized, crop_pages, delete_bookmark, docx_to_pdf,
     export_pages_to_images, export_to_docx, export_to_html, export_to_markdown,
     extract_signature_image, extract_text, fill_form_fields, flatten_pdf, images_to_pdf,
     insert_blank_page, insert_file_pages_after, insert_image_on_page, inspect_pdf,
     inspect_signatures, list_bookmarks, list_form_fields, merge_pdfs, ocr_pdf_with_options,
     parse_page_ranges, preflight_audit, protect_pdf_with_permissions, redact_text_patterns,
-    render_page_png, resize_pages, rotate_pages, sanitize_metadata, search_text,
+    render_page_png, resize_pages, rotate_pages, sanitize_pdf_deep, search_text,
     sign_pdf_with_certificate, split_pdf, split_pdf_by_bookmarks, stamp_signature_png_pages,
     summarize_pdf, unlock_pdf,
 };
@@ -32,6 +32,7 @@ const READ_ONLY_TOOLS: &[&str] = &[
     "pdf_list_forms",
     "pdf_preflight",
     "pdf_compare",
+    "pdf_compare_all",
     "pdf_summary",
     "pdf_signatures",
     "pdf_search",
@@ -590,7 +591,7 @@ fn tool_definitions_part1() -> Value {
             },
             {
                 "name": "pdf_sanitize",
-                "description": "Strip hidden /Info dictionary and XMP /Metadata streams for privacy hygiene.",
+                "description": "Deeply strip hidden /Info, XMP /Metadata streams, embedded files, JavaScript, auto-actions, and private app data for privacy hygiene.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -598,6 +599,18 @@ fn tool_definitions_part1() -> Value {
                         "output": { "type": "string" }
                     },
                     "required": ["input", "output"]
+                }
+            },
+            {
+                "name": "pdf_compare_all",
+                "description": "Structured cross-page text diff across every page of two PDFs (unchanged, modified, added, removed).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "a": { "type": "string" },
+                        "b": { "type": "string" }
+                    },
+                    "required": ["a", "b"]
                 }
             },
             {
@@ -1822,9 +1835,17 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
         "pdf_sanitize" => {
             let input = policy.check_read_path(&get_str("input")?)?;
             let output = policy.check_write_file(&get_str("output")?)?;
-            let stripped = sanitize_metadata(&input, &output).map_err(|e| e.to_string())?;
+            let report = sanitize_pdf_deep(&input, &output).map_err(|e| e.to_string())?;
             Ok(
-                json!([{ "type": "text", "text": format!("Stripped {stripped} metadata object(s) -> {}", output.display()) }]),
+                json!([{ "type": "text", "text": serde_json::to_string_pretty(&report).unwrap_or_default() }]),
+            )
+        }
+        "pdf_compare_all" => {
+            let a = policy.check_read_path(&get_str("a")?)?;
+            let b = policy.check_read_path(&get_str("b")?)?;
+            let report = compare_pdfs_all_pages(&a, &b).map_err(|e| e.to_string())?;
+            Ok(
+                json!([{ "type": "text", "text": serde_json::to_string_pretty(&report).unwrap_or_default() }]),
             )
         }
         "pdf_ocr" => {
@@ -2327,7 +2348,7 @@ mod tests {
             .iter()
             .filter_map(|t| t.get("name").and_then(Value::as_str))
             .collect();
-        assert_eq!(names.len(), 49);
+        assert_eq!(names.len(), 50);
         for expected in [
             "pdf_word_to_pdf",
             "pdf_template",
@@ -2335,6 +2356,7 @@ mod tests {
             "pdf_redact_pattern",
             "pdf_flatten",
             "pdf_resize_pages",
+            "pdf_compare_all",
             "pdf_add_bookmark",
             "pdf_delete_bookmark",
             "pdf_protect",
