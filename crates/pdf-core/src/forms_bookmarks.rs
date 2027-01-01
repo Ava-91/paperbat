@@ -304,9 +304,12 @@ pub struct BookmarkSplitFile {
     pub path: PathBuf,
 }
 
-fn list_bookmarks_from_doc(doc: &Document, total_pages: u32, pages: &BTreeMap<u32, ObjectId>) -> Vec<BookmarkItem> {
-    let page_lookup: HashMap<ObjectId, u32> =
-        pages.iter().map(|(&num, &id)| (id, num)).collect();
+fn list_bookmarks_from_doc(
+    doc: &Document,
+    total_pages: u32,
+    pages: &BTreeMap<u32, ObjectId>,
+) -> Vec<BookmarkItem> {
+    let page_lookup: HashMap<ObjectId, u32> = pages.iter().map(|(&num, &id)| (id, num)).collect();
 
     let Some(cat) = catalog_dict(doc) else {
         return Vec::new();
@@ -407,10 +410,7 @@ pub fn set_bookmarks(input: &Path, items: &[BookmarkItem], output: &Path) -> Res
     // Precompute total descendant counts for each slot.
     let mut desc_count = vec![0usize; n + 1];
     for slot in (0..n).rev() {
-        desc_count[slot] = children[slot]
-            .iter()
-            .map(|&c| 1 + desc_count[c])
-            .sum();
+        desc_count[slot] = children[slot].iter().map(|&c| 1 + desc_count[c]).sum();
     }
     desc_count[n] = n;
 
@@ -847,7 +847,10 @@ fn build_text_field_appearance(
             "Encoding" => "WinAnsiEncoding",
         };
         let font_id = doc.add_object(font_dict);
-        ops.push(Operation::new("Tf", vec![Object::Name(b"Helv".to_vec()), font_size.into()]));
+        ops.push(Operation::new(
+            "Tf",
+            vec![Object::Name(b"Helv".to_vec()), font_size.into()],
+        ));
 
         if multiline {
             let leading = font_size * 1.22;
@@ -1051,6 +1054,221 @@ pub fn fill_form_fields(
 
     crate::save_doc_atomic(&mut doc, output)?;
     Ok(updated)
+}
+
+fn resolve_appearance_stream(
+    doc: &Document,
+    annot: &Dictionary,
+) -> Option<(Option<ObjectId>, Stream)> {
+    let ap_obj = annot.get(b"AP").ok()?;
+    let ap_dict = resolve_dict(doc, ap_obj)?;
+    let n_obj = ap_dict.get(b"N").ok()?;
+    match resolve_obj(doc, n_obj)? {
+        Object::Stream(s) => {
+            let oid = n_obj.as_reference().ok();
+            Some((oid, s.clone()))
+        }
+        Object::Dictionary(states) => {
+            let as_name = annot
+                .get(b"AS")
+                .ok()
+                .and_then(|o| resolve_obj(doc, o))
+                .and_then(|o| o.as_name().ok());
+            let chosen = as_name
+                .and_then(|k| states.get(k).ok())
+                .or_else(|| states.get(b"On").ok())
+                .or_else(|| states.get(b"Yes").ok())
+                .or_else(|| states.iter().next().map(|(_, v)| v))?;
+            match resolve_obj(doc, chosen)? {
+                Object::Stream(s) => {
+                    let oid = chosen.as_reference().ok();
+                    Some((oid, s.clone()))
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn parse_rect_f32(doc: &Document, obj: &Object) -> Option<[f32; 4]> {
+    let arr = resolve_obj(doc, obj)?.as_array().ok()?;
+    if arr.len() != 4 {
+        return None;
+    }
+    let vals: Vec<f32> = arr.iter().filter_map(num_from_obj).collect();
+    if vals.len() != 4 {
+        return None;
+    }
+    Some([vals[0], vals[1], vals[2], vals[3]])
+}
+
+fn ensure_page_xobject_dict(doc: &mut Document, page_id: ObjectId, name: &str, obj_id: ObjectId) {
+    let mut resources = doc
+        .get_object(page_id)
+        .ok()
+        .and_then(|o| o.as_dict().ok())
+        .and_then(|pd| pd.get(b"Resources").ok())
+        .and_then(|r| resolve_dict(doc, r).cloned())
+        .unwrap_or_default();
+    let mut xobjs = resources
+        .get(b"XObject")
+        .ok()
+        .and_then(|x| resolve_dict(doc, x).cloned())
+        .unwrap_or_default();
+    xobjs.set(name, Object::Reference(obj_id));
+    resources.set("XObject", Object::Dictionary(xobjs));
+    if let Ok(pd) = doc.get_object_mut(page_id).and_then(Object::as_dict_mut) {
+        pd.set("Resources", Object::Dictionary(resources));
+    }
+}
+
+/// Flatten interactive form fields (`/Widget`) and markup annotations into static page content,
+/// preserving `/Link` annotations so hyperlinks stay clickable.
+///
+/// Paperbat's own annotations whose visuals are already baked into page content (`/PBNoteId` and
+/// `/PBHlId`) are removed from `/Annots` without double-painting. Any other flattened annotation
+/// with a normal appearance stream (`/AP /N`) is placed onto the page as a Form XObject.
+/// Removes `/AcroForm` from the catalog when no widget annotations remain.
+pub fn flatten_pdf(input: &Path, output: &Path) -> Result<usize> {
+    let mut doc = crate::load::document(input)?;
+    let pages: Vec<(u32, ObjectId)> = doc.get_pages().into_iter().collect();
+    let mut flattened = 0usize;
+    let mut any_widget_remaining = false;
+    let mut xobj_seq = 0usize;
+
+    for (_page_num, page_id) in pages {
+        let annots_entry = doc
+            .get_object(page_id)
+            .ok()
+            .and_then(|o| o.as_dict().ok())
+            .and_then(|pd| pd.get(b"Annots").ok())
+            .cloned();
+        let Some(annots_entry) = annots_entry else {
+            continue;
+        };
+        let Some(annots_arr) = resolve_obj(&doc, &annots_entry)
+            .and_then(|o| o.as_array().ok())
+            .cloned()
+        else {
+            continue;
+        };
+
+        let mut kept: Vec<Object> = Vec::with_capacity(annots_arr.len());
+        let mut draw_ops: Vec<Operation> = Vec::new();
+        let mut page_changed = false;
+
+        for item in annots_arr {
+            let Some(dict) = resolve_dict(&doc, &item).cloned() else {
+                kept.push(item);
+                continue;
+            };
+            let subtype = dict
+                .get(b"Subtype")
+                .ok()
+                .and_then(|o| o.as_name().ok())
+                .map(|n| String::from_utf8_lossy(n).to_string())
+                .unwrap_or_default();
+
+            if subtype == "Link" {
+                kept.push(item);
+                continue;
+            }
+            if subtype == "Popup" {
+                page_changed = true;
+                continue;
+            }
+
+            let already_baked = dict.has(b"PBNoteId") || dict.has(b"PBHlId");
+            if !already_baked
+                && let Some(rect) = dict.get(b"Rect").ok().and_then(|r| parse_rect_f32(&doc, r))
+                && let Some((existing_id, stream)) = resolve_appearance_stream(&doc, &dict)
+            {
+                let rx0 = rect[0].min(rect[2]);
+                let ry0 = rect[1].min(rect[3]);
+                let rw = (rect[2] - rect[0]).abs();
+                let rh = (rect[3] - rect[1]).abs();
+                let bbox = stream
+                    .dict
+                    .get(b"BBox")
+                    .ok()
+                    .and_then(|b| parse_rect_f32(&doc, b))
+                    .unwrap_or([0.0, 0.0, rw.max(1.0), rh.max(1.0)]);
+                let bx0 = bbox[0].min(bbox[2]);
+                let by0 = bbox[1].min(bbox[3]);
+                let bw = (bbox[2] - bbox[0]).abs();
+                let bh = (bbox[3] - bbox[1]).abs();
+                if rw > 0.01 && rh > 0.01 && bw > 0.001 && bh > 0.001 {
+                    let obj_id = match existing_id {
+                        Some(id) => id,
+                        None => doc.add_object(Object::Stream(stream)),
+                    };
+                    let res_name = format!("PBFlat{xobj_seq}");
+                    xobj_seq += 1;
+                    ensure_page_xobject_dict(&mut doc, page_id, &res_name, obj_id);
+
+                    let sx = rw / bw;
+                    let sy = rh / bh;
+                    let tx = rx0 - bx0 * sx;
+                    let ty = ry0 - by0 * sy;
+                    draw_ops.push(Operation::new("q", vec![]));
+                    draw_ops.push(Operation::new(
+                        "cm",
+                        vec![
+                            sx.into(),
+                            0.0f32.into(),
+                            0.0f32.into(),
+                            sy.into(),
+                            tx.into(),
+                            ty.into(),
+                        ],
+                    ));
+                    draw_ops.push(Operation::new(
+                        "Do",
+                        vec![Object::Name(res_name.into_bytes())],
+                    ));
+                    draw_ops.push(Operation::new("Q", vec![]));
+                }
+            }
+
+            flattened += 1;
+            page_changed = true;
+        }
+
+        for item in &kept {
+            if let Some(d) = resolve_dict(&doc, item)
+                && d.get(b"Subtype").ok().and_then(|o| o.as_name().ok()) == Some(b"Widget")
+            {
+                any_widget_remaining = true;
+            }
+        }
+
+        if page_changed {
+            if !draw_ops.is_empty() {
+                let mut content = begin_overlay(&doc, page_id)?;
+                content.operations.extend(draw_ops);
+                content.operations.push(Operation::new("Q", vec![]));
+                doc.change_page_content(page_id, content.encode()?)?;
+            }
+            if let Ok(pd) = doc.get_object_mut(page_id).and_then(Object::as_dict_mut) {
+                if kept.is_empty() {
+                    pd.remove(b"Annots");
+                } else {
+                    pd.set("Annots", Object::Array(kept));
+                }
+            }
+        }
+    }
+
+    if !any_widget_remaining
+        && let Ok(root_id) = doc.trailer.get(b"Root").and_then(Object::as_reference)
+        && let Ok(cat) = doc.get_object_mut(root_id).and_then(Object::as_dict_mut)
+    {
+        cat.remove(b"AcroForm");
+    }
+
+    crate::save_doc_atomic(&mut doc, output)?;
+    Ok(flattened)
 }
 
 fn font_descriptor_has_program(doc: &Document, desc_obj: &Object) -> bool {

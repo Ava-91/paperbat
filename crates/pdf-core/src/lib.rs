@@ -119,8 +119,8 @@ pub use export_docs::{export_to_docx, export_to_html, export_to_markdown};
 pub use fonts::{SystemFontFamily, list_system_fonts};
 pub use forms_bookmarks::{
     BookmarkItem, BookmarkSplitFile, FormFieldInfo, PreflightReport, add_bookmark, burst_pdf,
-    delete_bookmark, fill_form_fields, insert_blank_page, insert_image_on_page, list_bookmarks,
-    list_form_fields, preflight_audit, read_image_preview_png, set_bookmarks,
+    delete_bookmark, fill_form_fields, flatten_pdf, insert_blank_page, insert_image_on_page,
+    list_bookmarks, list_form_fields, preflight_audit, read_image_preview_png, set_bookmarks,
     split_pdf_by_bookmarks,
 };
 pub use inspect::{
@@ -146,9 +146,9 @@ pub use ocr_ppocr::{
     verify_ppocr_file,
 };
 pub use organize::{
-    InsertDestination, InsertFileInfo, InsertSource, PageTransform, insert_file_pages_after,
-    insert_pages_from_files, merge_pdfs, parse_page_ranges, probe_insert_file,
-    reorder_and_transform, rotate_pages, split_pdf,
+    InsertDestination, InsertFileInfo, InsertSource, PageSizePreset, PageTransform,
+    insert_file_pages_after, insert_pages_from_files, merge_pdfs, parse_page_ranges,
+    probe_insert_file, reorder_and_transform, resize_pages, rotate_pages, split_pdf,
 };
 pub use pro_tools::{
     CompareReport, CropMargins, DocumentAnnotation, HeaderFooterConfig, NormPoint, PdfSummary,

@@ -1,17 +1,19 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pdf_core::{
     CertSignOptions, CompressOptions, CompressPreset, CropMargins, HeaderFooterConfig,
-    ImageExportFormat, NormalizedRect, OcrRunOptions, ProtectPermissions, RedactPreset, RgbColor,
-    SignatureExtractOptions, SigningIdentity, SigningTime, add_bookmark, add_header_footer_bates,
-    add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note, add_text_annotation,
-    add_watermark, burst_pdf, compare_pdfs, compress_pdf, create_template_pdf_localized,
-    crop_pages, delete_bookmark, docx_to_pdf, export_pages_to_images, export_to_docx,
-    export_to_html, export_to_markdown, extract_signature_image, extract_text, fill_form_fields,
-    images_to_pdf, insert_blank_page, insert_file_pages_after, insert_image_on_page, inspect_pdf,
+    ImageExportFormat, NormalizedRect, OcrRunOptions, PageSizePreset, ProtectPermissions,
+    RedactPreset, RgbColor, SignatureExtractOptions, SigningIdentity, SigningTime, add_bookmark,
+    add_header_footer_bates, add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note,
+    add_text_annotation, add_watermark, burst_pdf, compare_pdfs, compress_pdf,
+    create_template_pdf_localized, crop_pages, delete_bookmark, docx_to_pdf,
+    export_pages_to_images, export_to_docx, export_to_html, export_to_markdown,
+    extract_signature_image, extract_text, fill_form_fields, flatten_pdf, images_to_pdf,
+    insert_blank_page, insert_file_pages_after, insert_image_on_page, inspect_pdf,
     inspect_signatures, list_bookmarks, list_form_fields, merge_pdfs, ocr_pdf_with_options,
     parse_page_ranges, preflight_audit, protect_pdf_with_permissions, redact_text_patterns,
-    render_page_png, rotate_pages, sanitize_metadata, search_text, sign_pdf_with_certificate,
-    split_pdf, split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf,
+    render_page_png, resize_pages, rotate_pages, sanitize_metadata, search_text,
+    sign_pdf_with_certificate, split_pdf, split_pdf_by_bookmarks, stamp_signature_png_pages,
+    summarize_pdf, unlock_pdf,
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -769,6 +771,33 @@ fn tool_definitions_part2() -> Value {
                             "terms": { "type": "array", "items": { "type": "string" } },
                             "case_sensitive": { "type": "boolean", "default": false },
                             "pages": { "type": "string" },
+                            "output": { "type": "string" }
+                    },
+                    "required": ["input", "output"]
+            }
+    },
+    {
+            "name": "pdf_flatten",
+            "description": "Flatten interactive form fields and markup annotations into static page content while keeping links clickable.",
+            "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                            "input": { "type": "string" },
+                            "output": { "type": "string" }
+                    },
+                    "required": ["input", "output"]
+            }
+    },
+    {
+            "name": "pdf_resize_pages",
+            "description": "Resize selected pages (or all pages) to a preset (a3, a4, a5, letter, legal, tabloid) or custom WxH points, optionally scaling content uniformly.",
+            "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                            "input": { "type": "string" },
+                            "size": { "type": "string", "default": "a4" },
+                            "pages": { "type": "string" },
+                            "scale_content": { "type": "boolean", "default": true },
                             "output": { "type": "string" }
                     },
                     "required": ["input", "output"]
@@ -1620,6 +1649,52 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
                 json!([{ "type": "text", "text": format!("Deleted bookmark #{index} ({total} remaining) -> {}", output.display()) }]),
             )
         }
+        "pdf_flatten" => {
+            let input = policy.check_read_path(&get_str("input")?)?;
+            let output = policy.check_write_file(&get_str("output")?)?;
+            let count = flatten_pdf(&input, &output).map_err(|e| e.to_string())?;
+            Ok(
+                json!([{ "type": "text", "text": format!("Flattened {count} annotation(s)/form field(s) -> {}", output.display()) }]),
+            )
+        }
+        "pdf_resize_pages" => {
+            let input = policy.check_read_path(&get_str("input")?)?;
+            let output = policy.check_write_file(&get_str("output")?)?;
+            let size = args.get("size").and_then(Value::as_str).unwrap_or("a4");
+            let (w, h) = if let Some(preset) = PageSizePreset::from_name(size) {
+                preset.points()
+            } else {
+                let norm = size.trim().to_ascii_lowercase();
+                let (ws, hs) = norm
+                    .split_once('x')
+                    .ok_or_else(|| format!("Unknown page size '{size}'. Use a3, a4, a5, letter, legal, tabloid, or WxH points."))?;
+                let w = ws
+                    .trim()
+                    .parse::<f32>()
+                    .map_err(|_| format!("Invalid width in '{size}'"))?;
+                let h = hs
+                    .trim()
+                    .parse::<f32>()
+                    .map_err(|_| format!("Invalid height in '{size}'"))?;
+                (w, h)
+            };
+            let meta = inspect_pdf(&input).map_err(|e| e.to_string())?;
+            let selected = match args.get("pages").and_then(Value::as_str) {
+                Some(spec) if !spec.trim().is_empty() => {
+                    Some(parse_page_ranges(spec, meta.page_count).map_err(|e| e.to_string())?)
+                }
+                _ => None,
+            };
+            let scale_content = args
+                .get("scale_content")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let count = resize_pages(&input, selected.as_deref(), w, h, scale_content, &output)
+                .map_err(|e| e.to_string())?;
+            Ok(
+                json!([{ "type": "text", "text": format!("Resized {count} page(s) to {w:.2}x{h:.2} pt -> {}", output.display()) }]),
+            )
+        }
         "pdf_redact_pattern" => {
             let input = policy.check_read_path(&get_str("input")?)?;
             let output = policy.check_write_file(&get_str("output")?)?;
@@ -2252,12 +2327,14 @@ mod tests {
             .iter()
             .filter_map(|t| t.get("name").and_then(Value::as_str))
             .collect();
-        assert_eq!(names.len(), 47);
+        assert_eq!(names.len(), 49);
         for expected in [
             "pdf_word_to_pdf",
             "pdf_template",
             "pdf_redact",
             "pdf_redact_pattern",
+            "pdf_flatten",
+            "pdf_resize_pages",
             "pdf_add_bookmark",
             "pdf_delete_bookmark",
             "pdf_protect",
@@ -2293,6 +2370,8 @@ mod tests {
         let ro = McpSecurityPolicy::new(vec![], vec![], true, 10).unwrap();
         assert!(dispatch_tool("pdf_redact", &json!({}), &ro).is_err());
         assert!(dispatch_tool("pdf_redact_pattern", &json!({}), &ro).is_err());
+        assert!(dispatch_tool("pdf_flatten", &json!({}), &ro).is_err());
+        assert!(dispatch_tool("pdf_resize_pages", &json!({}), &ro).is_err());
         assert!(dispatch_tool("pdf_add_bookmark", &json!({}), &ro).is_err());
         assert!(dispatch_tool("pdf_delete_bookmark", &json!({}), &ro).is_err());
         assert!(
