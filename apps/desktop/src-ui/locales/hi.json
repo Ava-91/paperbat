@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "पिन",
   "studio.comments.icon_flag": "फ़्लैग",
   "studio.comments.icon_star": "स्टार",
-  "studio.comments.icon_dot": "डॉट"
+  "studio.comments.icon_dot": "डॉट",
+  "studio.rotate_image_left": "बाएं 90° घुमाएं",
+  "studio.rotate_image_right": "दाएं 90° घुमाएं",
+  "studio.status.rotated_image": "एम्बेडेड छवि घुमाई गई ({name})"
 }

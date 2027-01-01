@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "图钉",
   "studio.comments.icon_flag": "旗标",
   "studio.comments.icon_star": "星标",
-  "studio.comments.icon_dot": "圆点"
+  "studio.comments.icon_dot": "圆点",
+  "studio.rotate_image_left": "向左旋转 90°",
+  "studio.rotate_image_right": "向右旋转 90°",
+  "studio.status.rotated_image": "已旋转嵌入图像 ({name})"
 }

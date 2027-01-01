@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "Pin",
   "studio.comments.icon_flag": "Bendera",
   "studio.comments.icon_star": "Bintang",
-  "studio.comments.icon_dot": "Titik"
+  "studio.comments.icon_dot": "Titik",
+  "studio.rotate_image_left": "Putar Kiri 90°",
+  "studio.rotate_image_right": "Putar Kanan 90°",
+  "studio.status.rotated_image": "Gambar tertanam diputar ({name})"
 }

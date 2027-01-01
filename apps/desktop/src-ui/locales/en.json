@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "Pin",
   "studio.comments.icon_flag": "Flag",
   "studio.comments.icon_star": "Star",
-  "studio.comments.icon_dot": "Dot"
+  "studio.comments.icon_dot": "Dot",
+  "studio.rotate_image_left": "Rotate Left 90°",
+  "studio.rotate_image_right": "Rotate Right 90°",
+  "studio.status.rotated_image": "Rotated embedded image ({name})"
 }

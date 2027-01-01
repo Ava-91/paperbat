@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "Ghim",
   "studio.comments.icon_flag": "Cờ",
   "studio.comments.icon_star": "Sao",
-  "studio.comments.icon_dot": "Chấm"
+  "studio.comments.icon_dot": "Chấm",
+  "studio.rotate_image_left": "Xoay trái 90°",
+  "studio.rotate_image_right": "Xoay phải 90°",
+  "studio.status.rotated_image": "Đã xoay ảnh nhúng ({name})"
 }

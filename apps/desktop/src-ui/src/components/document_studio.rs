@@ -5043,6 +5043,37 @@ pub fn DocumentStudio(
         });
     };
 
+    let handle_rotate_image = move |degrees: i32| {
+        let Some(target) = selected_image_block.get_untracked() else {
+            return;
+        };
+        set_selected_image_block.set(None);
+        let path = tab.with_untracked(|t| t.meta.file_path.clone());
+        let page = current_source_page.get_untracked();
+        set_busy.set(true);
+        wasm_bindgen_futures::spawn_local(async move {
+            match tauri_api::create_temp_output("rotate-img").await {
+                Ok(out) => {
+                    match tauri_api::rotate_pdf_image(&path, page, target.op_index, degrees, &out)
+                        .await
+                    {
+                        Ok(()) => on_apply_edit.run((
+                            out,
+                            i18n.tf(
+                                "studio.status.rotated_image",
+                                "Rotated embedded image ({name})",
+                                &[("name", &target.xobject_name)],
+                            ),
+                        )),
+                        Err(err) => on_status.run((StatusKind::Err, err)),
+                    }
+                }
+                Err(err) => on_status.run((StatusKind::Err, err)),
+            }
+            set_busy.try_set(false);
+        });
+    };
+
     let handle_delete_image = move |_| {
         let Some(target) = selected_image_block.get_untracked() else {
             return;
@@ -7566,6 +7597,26 @@ pub fn DocumentStudio(
                                                     on:click=handle_replace_image
                                                 >
                                                     {move || i18n.t("studio.replace_image", "Replace Image…")}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="btn"
+                                                    disabled=move || busy.get()
+                                                    title=move || i18n.t("studio.rotate_image_left", "Rotate Left 90°")
+                                                    aria-label=move || i18n.t("studio.rotate_image_left", "Rotate Left 90°")
+                                                    on:click=move |_| handle_rotate_image(-90)
+                                                >
+                                                    {svg_icon(IC_ROTATE_CCW, 13, "currentColor")}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="btn"
+                                                    disabled=move || busy.get()
+                                                    title=move || i18n.t("studio.rotate_image_right", "Rotate Right 90°")
+                                                    aria-label=move || i18n.t("studio.rotate_image_right", "Rotate Right 90°")
+                                                    on:click=move |_| handle_rotate_image(90)
+                                                >
+                                                    {svg_icon(IC_ROTATE_CW, 13, "currentColor")}
                                                 </button>
                                                 <button
                                                     type="button"

@@ -1846,6 +1846,26 @@ pub async fn delete_pdf_image(
     .await
 }
 
+pub async fn rotate_pdf_image(
+    input: &str,
+    page: u32,
+    op_index: usize,
+    degrees: i32,
+    output: &str,
+) -> Result<(), String> {
+    tauri_invoke_unit(
+        "cmd_rotate_pdf_image",
+        &serde_json::json!({
+            "input": input,
+            "page": page,
+            "opIndex": op_index,
+            "degrees": degrees,
+            "output": output
+        }),
+    )
+    .await
+}
+
 // ---------------------------------------------------------------------------
 // Browser localStorage Helpers (Recent files, Themes, Spaces, Crash Recovery)
 // ---------------------------------------------------------------------------

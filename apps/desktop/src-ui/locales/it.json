@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "Spillo",
   "studio.comments.icon_flag": "Bandiera",
   "studio.comments.icon_star": "Stella",
-  "studio.comments.icon_dot": "Punto"
+  "studio.comments.icon_dot": "Punto",
+  "studio.rotate_image_left": "Ruota a sinistra 90°",
+  "studio.rotate_image_right": "Ruota a destra 90°",
+  "studio.status.rotated_image": "Immagine incorporata ruotata ({name})"
 }

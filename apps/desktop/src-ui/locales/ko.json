@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "핀",
   "studio.comments.icon_flag": "깃발",
   "studio.comments.icon_star": "별",
-  "studio.comments.icon_dot": "점"
+  "studio.comments.icon_dot": "점",
+  "studio.rotate_image_left": "왼쪽으로 90° 회전",
+  "studio.rotate_image_right": "오른쪽으로 90° 회전",
+  "studio.status.rotated_image": "포함된 이미지 회전됨 ({name})"
 }

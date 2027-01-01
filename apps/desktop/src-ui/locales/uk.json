@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "Шпилька",
   "studio.comments.icon_flag": "Прапорець",
   "studio.comments.icon_star": "Зірка",
-  "studio.comments.icon_dot": "Крапка"
+  "studio.comments.icon_dot": "Крапка",
+  "studio.rotate_image_left": "Повернути ліворуч на 90°",
+  "studio.rotate_image_right": "Повернути праворуч на 90°",
+  "studio.status.rotated_image": "Вбудоване зображення повернуто ({name})"
 }

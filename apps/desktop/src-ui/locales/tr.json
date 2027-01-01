@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "Raptiye",
   "studio.comments.icon_flag": "Bayrak",
   "studio.comments.icon_star": "Yıldız",
-  "studio.comments.icon_dot": "Nokta"
+  "studio.comments.icon_dot": "Nokta",
+  "studio.rotate_image_left": "Sola 90° döndür",
+  "studio.rotate_image_right": "Sağa 90° döndür",
+  "studio.status.rotated_image": "Gömülü görsel döndürüldü ({name})"
 }

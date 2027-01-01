@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "دبوس",
   "studio.comments.icon_flag": "علم",
   "studio.comments.icon_star": "نجمة",
-  "studio.comments.icon_dot": "نقطة"
+  "studio.comments.icon_dot": "نقطة",
+  "studio.rotate_image_left": "تدوير لليسار 90°",
+  "studio.rotate_image_right": "تدوير لليمين 90°",
+  "studio.status.rotated_image": "تم تدوير الصورة المضمنة ({name})"
 }

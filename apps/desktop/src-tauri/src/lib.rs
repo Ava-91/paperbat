@@ -34,7 +34,8 @@ use pdf_core::{
     inspect_pdf, inspect_pdf_unlocked, inspect_signatures, list_annotations, list_bookmarks,
     list_form_fields, list_system_fonts, merge_pdfs, ocr_pdf_with_progress, ocr_status,
     parse_page_ranges, preflight_audit, probe_insert_file, protect_pdf, read_image_preview_png,
-    redact_text_patterns, reorder_and_transform, replace_pdf_image, sanitize_metadata, search_text,
+    redact_text_patterns, reorder_and_transform, replace_pdf_image, rotate_pdf_image,
+    sanitize_metadata, search_text,
     set_bookmarks, sign_pdf_with_certificate, split_pdf, split_pdf_by_bookmarks,
     stamp_signature_png_pages, summarize_pdf, unlock_pdf, update_annotation, update_metadata,
     write_identity_file,
@@ -1839,6 +1840,28 @@ async fn cmd_delete_pdf_image(
 }
 
 #[tauri::command]
+async fn cmd_rotate_pdf_image(
+    input: String,
+    page: u32,
+    op_index: usize,
+    degrees: i32,
+    output: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        rotate_pdf_image(
+            &PathBuf::from(input),
+            page,
+            op_index,
+            degrees,
+            &PathBuf::from(output),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn cmd_docx_to_pdf(
     input: String,
     output: String,
@@ -2158,6 +2181,7 @@ pub fn run() {
             cmd_find_replace_text,
             cmd_replace_pdf_image,
             cmd_delete_pdf_image,
+            cmd_rotate_pdf_image,
             cmd_docx_to_pdf,
             cmd_create_sample_pdf,
             updater::cmd_check_for_updates,

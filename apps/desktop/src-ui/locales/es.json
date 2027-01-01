@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "Pin",
   "studio.comments.icon_flag": "Bandera",
   "studio.comments.icon_star": "Estrella",
-  "studio.comments.icon_dot": "Punto"
+  "studio.comments.icon_dot": "Punto",
+  "studio.rotate_image_left": "Girar 90° a la izquierda",
+  "studio.rotate_image_right": "Girar 90° a la derecha",
+  "studio.status.rotated_image": "Imagen incrustada rotada ({name})"
 }

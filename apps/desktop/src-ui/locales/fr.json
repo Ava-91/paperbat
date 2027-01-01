@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "Épingle",
   "studio.comments.icon_flag": "Drapeau",
   "studio.comments.icon_star": "Étoile",
-  "studio.comments.icon_dot": "Point"
+  "studio.comments.icon_dot": "Point",
+  "studio.rotate_image_left": "Pivoter de 90° à gauche",
+  "studio.rotate_image_right": "Pivoter de 90° à droite",
+  "studio.status.rotated_image": "Image intégrée pivotée ({name})"
 }

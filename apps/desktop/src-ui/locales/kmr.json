@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "Pîn",
   "studio.comments.icon_flag": "Al",
   "studio.comments.icon_star": "Stêrk",
-  "studio.comments.icon_dot": "Xal"
+  "studio.comments.icon_dot": "Xal",
+  "studio.rotate_image_left": "90° ber bi çep ve bizivirîne",
+  "studio.rotate_image_right": "90° ber bi rast ve bizivirîne",
+  "studio.status.rotated_image": "Wêneyê bicîkirî hat zivirandin ({name})"
 }

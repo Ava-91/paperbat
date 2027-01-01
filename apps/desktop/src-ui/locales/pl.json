@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "Pinezka",
   "studio.comments.icon_flag": "Flaga",
   "studio.comments.icon_star": "Gwiazdka",
-  "studio.comments.icon_dot": "Kropka"
+  "studio.comments.icon_dot": "Kropka",
+  "studio.rotate_image_left": "Obróć w lewo o 90°",
+  "studio.rotate_image_right": "Obróć w prawo o 90°",
+  "studio.status.rotated_image": "Obrócono osadzony obraz ({name})"
 }

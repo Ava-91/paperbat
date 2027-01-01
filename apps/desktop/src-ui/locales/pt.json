@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "Alfinete",
   "studio.comments.icon_flag": "Bandeira",
   "studio.comments.icon_star": "Estrela",
-  "studio.comments.icon_dot": "Ponto"
+  "studio.comments.icon_dot": "Ponto",
+  "studio.rotate_image_left": "Girar 90° à esquerda",
+  "studio.rotate_image_right": "Girar 90° à direita",
+  "studio.status.rotated_image": "Imagem incorporada girada ({name})"
 }

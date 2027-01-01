@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "سنجاق",
   "studio.comments.icon_flag": "پرچم",
   "studio.comments.icon_star": "ستاره",
-  "studio.comments.icon_dot": "نقطه"
+  "studio.comments.icon_dot": "نقطه",
+  "studio.rotate_image_left": "چرخش 90° به چپ",
+  "studio.rotate_image_right": "چرخش 90° به راست",
+  "studio.status.rotated_image": "تصویر درون‌ساخت چرخانده شد ({name})"
 }

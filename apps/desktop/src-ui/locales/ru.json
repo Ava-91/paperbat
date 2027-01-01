@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "Булавка",
   "studio.comments.icon_flag": "Флажок",
   "studio.comments.icon_star": "Звезда",
-  "studio.comments.icon_dot": "Точка"
+  "studio.comments.icon_dot": "Точка",
+  "studio.rotate_image_left": "Повернуть влево на 90°",
+  "studio.rotate_image_right": "Повернуть вправо на 90°",
+  "studio.status.rotated_image": "Встроенное изображение повёрнуто ({name})"
 }

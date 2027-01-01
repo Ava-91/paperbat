@@ -1065,5 +1065,8 @@
   "studio.comments.icon_pin": "سنجاق",
   "studio.comments.icon_flag": "ئاڵا",
   "studio.comments.icon_star": "ئەستێرە",
-  "studio.comments.icon_dot": "خاڵ"
+  "studio.comments.icon_dot": "خاڵ",
+  "studio.rotate_image_left": "سووڕاندن بۆ چەپ 90°",
+  "studio.rotate_image_right": "سووڕاندن بۆ ڕاست 90°",
+  "studio.status.rotated_image": "وێنەی ناوخۆیی سووڕێندرا ({name})"
 }
