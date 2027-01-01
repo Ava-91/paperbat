@@ -1,11 +1,12 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pdf_core::{
-    CertSignOptions, CompressOptions, CompressPreset, CropMargins, HeaderFooterConfig,
-    ImageExportFormat, NormalizedRect, OcrRunOptions, PageSizePreset, ProtectPermissions,
-    RedactPreset, RgbColor, SignatureExtractOptions, SigningIdentity, SigningTime, add_bookmark,
-    add_header_footer_bates, add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note,
-    add_text_annotation, add_watermark, burst_pdf, compare_pdfs, compare_pdfs_all_pages,
-    compress_pdf, create_template_pdf_localized, crop_pages, delete_bookmark, docx_to_pdf,
+    CertSignOptions, CompressOptions, CompressPreset, CropMargins, FormFieldKind,
+    HeaderFooterConfig, ImageExportFormat, NewFormField, NormalizedRect, OcrRunOptions,
+    PageSizePreset, ProtectPermissions, RedactPreset, RgbColor, SignatureExtractOptions,
+    SigningIdentity, SigningTime, add_bookmark, add_form_field, add_header_footer_bates,
+    add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note, add_text_annotation,
+    add_watermark, burst_pdf, compare_pdfs, compare_pdfs_all_pages, compress_pdf,
+    create_template_pdf_localized, crop_pages, delete_bookmark, docx_to_pdf,
     export_pages_to_images, export_tables_to_csv, export_tables_to_xlsx, export_to_docx,
     export_to_html, export_to_markdown, extract_signature_image, extract_tables, extract_text,
     fill_form_fields, flatten_pdf, images_to_pdf, insert_blank_page, insert_file_pages_after,
@@ -814,6 +815,30 @@ fn tool_definitions_part2() -> Value {
                             "output": { "type": "string" }
                     },
                     "required": ["input", "output"]
+            }
+    },
+    {
+            "name": "pdf_add_form_field",
+            "description": "Add an interactive AcroForm field (text, checkbox, radio, or dropdown) to a PDF page using normalized x/y/width/height coordinates.",
+            "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                            "input": { "type": "string" },
+                            "page": { "type": "integer", "minimum": 1, "default": 1 },
+                            "name": { "type": "string" },
+                            "kind": { "type": "string", "enum": ["text", "checkbox", "radio", "dropdown"], "default": "text" },
+                            "x": { "type": "number", "default": 0.1 },
+                            "y": { "type": "number", "default": 0.1 },
+                            "width": { "type": "number", "default": 0.3 },
+                            "height": { "type": "number", "default": 0.045 },
+                            "value": { "type": "string" },
+                            "options": { "type": "array", "items": { "type": "string" } },
+                            "multiline": { "type": "boolean", "default": false },
+                            "read_only": { "type": "boolean", "default": false },
+                            "font_size": { "type": "number" },
+                            "output": { "type": "string" }
+                    },
+                    "required": ["input", "name", "output"]
             }
     },
     {
@@ -1731,6 +1756,63 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
                 json!([{ "type": "text", "text": format!("Deleted bookmark #{index} ({total} remaining) -> {}", output.display()) }]),
             )
         }
+        "pdf_add_form_field" => {
+            let input = policy.check_read_path(&get_str("input")?)?;
+            let output = policy.check_write_file(&get_str("output")?)?;
+            let name = get_str("name")?;
+            let page = args.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
+            let kind_str = args.get("kind").and_then(Value::as_str).unwrap_or("text");
+            let kind = FormFieldKind::from_name(kind_str).ok_or_else(|| {
+                format!(
+                    "Unknown field kind '{kind_str}'. Expected: text, checkbox, radio, or dropdown"
+                )
+            })?;
+            let options: Vec<String> = args
+                .get("options")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(ToString::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let field = NewFormField {
+                page_number: page,
+                name: name.clone(),
+                kind,
+                rect: NormalizedRect {
+                    x: args.get("x").and_then(Value::as_f64).unwrap_or(0.1) as f32,
+                    y: args.get("y").and_then(Value::as_f64).unwrap_or(0.1) as f32,
+                    width: args.get("width").and_then(Value::as_f64).unwrap_or(0.3) as f32,
+                    height: args.get("height").and_then(Value::as_f64).unwrap_or(0.045) as f32,
+                },
+                default_value: args
+                    .get("value")
+                    .and_then(Value::as_str)
+                    .map(ToString::to_string),
+                options,
+                multiline: args
+                    .get("multiline")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                read_only: args
+                    .get("read_only")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                font_size: args
+                    .get("font_size")
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32),
+            };
+            add_form_field(&input, &field, &output).map_err(|e| e.to_string())?;
+            Ok(json!([{
+                "type": "text",
+                "text": format!("Added {kind_str} field '{name}' on page {page} -> {}", output.display())
+            }]))
+        }
         "pdf_flatten" => {
             let input = policy.check_read_path(&get_str("input")?)?;
             let output = policy.check_write_file(&get_str("output")?)?;
@@ -2417,12 +2499,13 @@ mod tests {
             .iter()
             .filter_map(|t| t.get("name").and_then(Value::as_str))
             .collect();
-        assert_eq!(names.len(), 52);
+        assert_eq!(names.len(), 53);
         for expected in [
             "pdf_word_to_pdf",
             "pdf_template",
             "pdf_redact",
             "pdf_redact_pattern",
+            "pdf_add_form_field",
             "pdf_flatten",
             "pdf_resize_pages",
             "pdf_compare_all",
@@ -2463,6 +2546,7 @@ mod tests {
         let ro = McpSecurityPolicy::new(vec![], vec![], true, 10).unwrap();
         assert!(dispatch_tool("pdf_redact", &json!({}), &ro).is_err());
         assert!(dispatch_tool("pdf_redact_pattern", &json!({}), &ro).is_err());
+        assert!(dispatch_tool("pdf_add_form_field", &json!({}), &ro).is_err());
         assert!(dispatch_tool("pdf_flatten", &json!({}), &ro).is_err());
         assert!(dispatch_tool("pdf_resize_pages", &json!({}), &ro).is_err());
         assert!(dispatch_tool("pdf_export_tables", &json!({}), &ro).is_err());

@@ -4,23 +4,24 @@ mod mcp;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use pdf_core::{
-    CertSignOptions, CompressOptions, CompressPreset, CropMargins, HeaderFooterConfig,
-    ImageExportFormat, NewIdentity, NormalizedRect, PageSizePreset, PageTransform,
-    ProtectPermissions, RedactPreset, RgbColor, SignatureExtractOptions, SigningIdentity,
-    SigningTime, TemplateKind, TextEditStyle, add_bookmark, add_header_footer_bates,
-    add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note, add_text_annotation,
-    add_watermark, burst_pdf, compare_pdfs, compare_pdfs_all_pages, compress_pdf,
-    create_identity_pkcs12, create_sample_pdf, create_template_pdf_localized, crop_pages,
-    delete_bookmark, docx_to_pdf, edit_text_block_styled, export_pages_to_images,
-    export_tables_to_csv, export_tables_to_xlsx, export_to_docx, export_to_html,
-    export_to_markdown, extract_signature_image, extract_tables, extract_text, fill_form_fields,
-    find_and_replace_text, flatten_pdf, images_to_pdf, insert_blank_page,
-    insert_file_pages_after, insert_image_on_page, inspect_page_elements, inspect_pdf,
-    inspect_signatures, list_bookmarks, list_form_fields, merge_pdfs, ocr_pdf_with_options,
-    ocr_status_with_models_dir, parse_page_ranges, preflight_audit, protect_pdf_with_permissions,
-    redact_text_patterns, reorder_and_transform, resize_pages, rotate_pages, sanitize_pdf_deep,
-    search_text, sign_pdf_with_certificate, split_pdf, split_pdf_by_bookmarks,
-    stamp_signature_png_pages, summarize_pdf, unlock_pdf, write_identity_file,
+    CertSignOptions, CompressOptions, CompressPreset, CropMargins, FormFieldKind,
+    HeaderFooterConfig, ImageExportFormat, NewFormField, NewIdentity, NormalizedRect,
+    PageSizePreset, PageTransform, ProtectPermissions, RedactPreset, RgbColor,
+    SignatureExtractOptions, SigningIdentity, SigningTime, TemplateKind, TextEditStyle,
+    add_bookmark, add_form_field, add_header_footer_bates, add_highlight_rect, add_redact_rect,
+    add_stamp, add_sticky_note, add_text_annotation, add_watermark, burst_pdf, compare_pdfs,
+    compare_pdfs_all_pages, compress_pdf, create_identity_pkcs12, create_sample_pdf,
+    create_template_pdf_localized, crop_pages, delete_bookmark, docx_to_pdf,
+    edit_text_block_styled, export_pages_to_images, export_tables_to_csv, export_tables_to_xlsx,
+    export_to_docx, export_to_html, export_to_markdown, extract_signature_image, extract_tables,
+    extract_text, fill_form_fields, find_and_replace_text, flatten_pdf, images_to_pdf,
+    insert_blank_page, insert_file_pages_after, insert_image_on_page, inspect_page_elements,
+    inspect_pdf, inspect_signatures, list_bookmarks, list_form_fields, merge_pdfs,
+    ocr_pdf_with_options, ocr_status_with_models_dir, parse_page_ranges, preflight_audit,
+    protect_pdf_with_permissions, redact_text_patterns, reorder_and_transform, resize_pages,
+    rotate_pages, sanitize_pdf_deep, search_text, sign_pdf_with_certificate, split_pdf,
+    split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf,
+    write_identity_file,
 };
 use pdf_core::{DETECTION_MODEL_FILE, OCRS_MODELS_URL, OcrRunOptions, RECOGNITION_MODEL_FILE};
 use std::collections::HashMap;
@@ -593,6 +594,39 @@ enum Commands {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Add an interactive AcroForm field (text, checkbox, radio, or dropdown) to a page
+    AddFormField {
+        input: PathBuf,
+        #[arg(long, default_value_t = 1)]
+        page: u32,
+        #[arg(long)]
+        name: String,
+        /// Field kind: text, checkbox, radio, or dropdown
+        #[arg(long, default_value = "text")]
+        kind: String,
+        #[arg(long, default_value_t = 0.1)]
+        x: f32,
+        #[arg(long, default_value_t = 0.1)]
+        y: f32,
+        #[arg(long, default_value_t = 0.3)]
+        width: f32,
+        #[arg(long, default_value_t = 0.045)]
+        height: f32,
+        /// Optional default value (for checkbox use yes/off; for radio use option label)
+        #[arg(long)]
+        value: Option<String>,
+        /// Comma-separated options for radio or dropdown fields
+        #[arg(long)]
+        options: Option<String>,
+        #[arg(long)]
+        multiline: bool,
+        #[arg(long)]
+        read_only: bool,
+        #[arg(long)]
+        font_size: Option<f32>,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Flatten form fields and markup annotations into static page content (keeps links)
     Flatten {
         input: PathBuf,
@@ -759,9 +793,7 @@ fn parse_page_size_spec(raw: &str) -> Result<(f32, f32), String> {
     }
     let normalized = raw.trim().to_ascii_lowercase();
     let (ws, hs) = normalized.split_once('x').ok_or_else(|| {
-        format!(
-            "Unknown page size '{raw}'. Use a3, a4, a5, letter, legal, tabloid, or WxH points."
-        )
+        format!("Unknown page size '{raw}'. Use a3, a4, a5, letter, legal, tabloid, or WxH points.")
     })?;
     let w = ws
         .trim()
@@ -1314,10 +1346,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     );
                 }
             };
-            println!(
-                "Exported {count} table(s) as {fmt} -> {}",
-                output.display()
-            );
+            println!("Exported {count} table(s) as {fmt} -> {}", output.display());
         }
         Commands::FromImages { output, images } => {
             let count = images_to_pdf(&images, &output)?;
@@ -1706,6 +1735,56 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let total = delete_bookmark(&input, index, &output)?;
             println!(
                 "Deleted bookmark #{index} ({total} remaining) -> {}",
+                output.display()
+            );
+        }
+        Commands::AddFormField {
+            input,
+            page,
+            name,
+            kind,
+            x,
+            y,
+            width,
+            height,
+            value,
+            options,
+            multiline,
+            read_only,
+            font_size,
+            output,
+        } => {
+            let field_kind = FormFieldKind::from_name(&kind).ok_or_else(|| {
+                format!("Unknown field kind '{kind}'. Expected: text, checkbox, radio, or dropdown")
+            })?;
+            let opts: Vec<String> = options
+                .map(|raw| {
+                    raw.split(',')
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(ToString::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let field = NewFormField {
+                page_number: page,
+                name: name.clone(),
+                kind: field_kind,
+                rect: NormalizedRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+                default_value: value,
+                options: opts,
+                multiline,
+                read_only,
+                font_size,
+            };
+            add_form_field(&input, &field, &output)?;
+            println!(
+                "Added {kind} field '{name}' on page {page} -> {}",
                 output.display()
             );
         }
