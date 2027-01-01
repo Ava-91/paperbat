@@ -31,6 +31,7 @@ Every feature follows the same rules: pure Rust with `#![forbid(unsafe_code)]`, 
 - **Deeper sanitization and structured diff** ([#44](https://github.com/TargetZero1/paperbat/issues/44) P2): remove hidden metadata/XMP/embedded files and improve cross-page comparison output.
 - **Opt-in virtual PDF printer handoff** ([#115](https://github.com/TargetZero1/paperbat/issues/115)): `"Paperbat PDF"` backed by the inbox Windows PDF driver and a quiet watched folder (off by default, optional post-actions).
 - **Stricter default MCP filesystem roots** ([#67](https://github.com/TargetZero1/paperbat/issues/67)): move toward explicit `--read-root` / `--write-root` defaults in `v1.2.0`.
+- **Android APK and mobile touch UI** ([#78](https://github.com/TargetZero1/paperbat/issues/78)): target-gated Tauri 2 Android build (`aarch64-linux-android`) and responsive mobile layout, shipping free APKs on GitHub Releases and F-Droid first before evaluating a Play Store `.aab` release.
 
 ## Phase 3 (`v1.3.0+`): Standards, Indexing, and Advanced Features
 
