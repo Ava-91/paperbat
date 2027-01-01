@@ -128,7 +128,7 @@
   "editor.sup": "Sobrescrito",
   "editor.sys_fonts": "Fontes do sistema",
   "editor.title": "Editar texto do PDF",
-  "editor.underline": "Sublinhado",
+  "editor.underline": "Sublinhar",
   "footer.version_update": "Paperbat {current} (v{latest} disponível)",
   "home.all_available_tools": "Todas as ferramentas",
   "home.browser_pdfs.btn": "Guia",
@@ -1055,5 +1055,15 @@
   "studio.redact.current_page_only": "Somente página atual",
   "studio.redact.run_btn": "Ocultar automaticamente",
   "studio.redact.no_matches": "Nenhum padrão correspondente encontrado",
-  "studio.status.redacted_patterns": "{count} ocorrência(s) ocultada(s) em {pages} página(s)"
+  "studio.status.redacted_patterns": "{count} ocorrência(s) ocultada(s) em {pages} página(s)",
+  "editor.custom_color": "Cor de destaque personalizada",
+  "studio.text_markup.underlined": "Texto selecionado sublinhado",
+  "studio.text_markup.struck": "Texto selecionado tachado",
+  "studio.comments.icon_style": "Estilo do ícone da nota",
+  "studio.comments.icon_badge": "Selo (!)",
+  "studio.comments.icon_note": "Nota",
+  "studio.comments.icon_pin": "Alfinete",
+  "studio.comments.icon_flag": "Bandeira",
+  "studio.comments.icon_star": "Estrela",
+  "studio.comments.icon_dot": "Ponto"
 }

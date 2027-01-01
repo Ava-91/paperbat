@@ -1055,5 +1055,15 @@
   "studio.redact.current_page_only": "현재 페이지만",
   "studio.redact.run_btn": "자동 삭제 실행",
   "studio.redact.no_matches": "일치하는 패턴이 없습니다",
-  "studio.status.redacted_patterns": "{pages}페이지에서 {count}개 항목 삭제됨"
+  "studio.status.redacted_patterns": "{pages}페이지에서 {count}개 항목 삭제됨",
+  "editor.custom_color": "사용자 지정 강조 색",
+  "studio.text_markup.underlined": "선택한 텍스트에 밑줄 추가됨",
+  "studio.text_markup.struck": "선택한 텍스트에 취소선 추가됨",
+  "studio.comments.icon_style": "스티커 메모 아이콘 스타일",
+  "studio.comments.icon_badge": "배지 (!)",
+  "studio.comments.icon_note": "메모",
+  "studio.comments.icon_pin": "핀",
+  "studio.comments.icon_flag": "깃발",
+  "studio.comments.icon_star": "별",
+  "studio.comments.icon_dot": "점"
 }

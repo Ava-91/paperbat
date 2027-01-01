@@ -1055,5 +1055,15 @@
   "studio.redact.current_page_only": "Tylko bieżąca strona",
   "studio.redact.run_btn": "Zredaguj automatycznie",
   "studio.redact.no_matches": "Nie znaleziono dopasowań",
-  "studio.status.redacted_patterns": "Zredagowano {count} dopasowań na {pages} stronie(ach)"
+  "studio.status.redacted_patterns": "Zredagowano {count} dopasowań na {pages} stronie(ach)",
+  "editor.custom_color": "Własny kolor zakreślacza",
+  "studio.text_markup.underlined": "Podkreślono zaznaczony tekst",
+  "studio.text_markup.struck": "Przekreślono zaznaczony tekst",
+  "studio.comments.icon_style": "Styl ikony notatki",
+  "studio.comments.icon_badge": "Odznaka (!)",
+  "studio.comments.icon_note": "Notatka",
+  "studio.comments.icon_pin": "Pinezka",
+  "studio.comments.icon_flag": "Flaga",
+  "studio.comments.icon_star": "Gwiazdka",
+  "studio.comments.icon_dot": "Kropka"
 }

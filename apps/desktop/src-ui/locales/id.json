@@ -1055,5 +1055,15 @@
   "studio.redact.current_page_only": "Halaman saat ini saja",
   "studio.redact.run_btn": "Redaksi Otomatis",
   "studio.redact.no_matches": "Tidak ada pola yang cocok ditemukan",
-  "studio.status.redacted_patterns": "Meredaksi {count} kecocokan di {pages} halaman"
+  "studio.status.redacted_patterns": "Meredaksi {count} kecocokan di {pages} halaman",
+  "editor.custom_color": "Warna sorot kustom",
+  "studio.text_markup.underlined": "Teks terpilih digarisbawahi",
+  "studio.text_markup.struck": "Teks terpilih dicoret",
+  "studio.comments.icon_style": "Gaya ikon catatan",
+  "studio.comments.icon_badge": "Lencana (!)",
+  "studio.comments.icon_note": "Catatan",
+  "studio.comments.icon_pin": "Pin",
+  "studio.comments.icon_flag": "Bendera",
+  "studio.comments.icon_star": "Bintang",
+  "studio.comments.icon_dot": "Titik"
 }

@@ -1055,5 +1055,15 @@
   "studio.redact.current_page_only": "Yalnızca geçerli sayfa",
   "studio.redact.run_btn": "Otomatik Sansürle",
   "studio.redact.no_matches": "Eşleşen kalıp bulunamadı",
-  "studio.status.redacted_patterns": "{pages} sayfada {count} eşleşme sansürlendi"
+  "studio.status.redacted_patterns": "{pages} sayfada {count} eşleşme sansürlendi",
+  "editor.custom_color": "Özel vurgulama rengi",
+  "studio.text_markup.underlined": "Seçili metnin altı çizildi",
+  "studio.text_markup.struck": "Seçili metnin üstü çizildi",
+  "studio.comments.icon_style": "Yapışkan not simge stili",
+  "studio.comments.icon_badge": "Rozet (!)",
+  "studio.comments.icon_note": "Not",
+  "studio.comments.icon_pin": "Raptiye",
+  "studio.comments.icon_flag": "Bayrak",
+  "studio.comments.icon_star": "Yıldız",
+  "studio.comments.icon_dot": "Nokta"
 }

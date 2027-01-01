@@ -1055,5 +1055,15 @@
   "studio.redact.current_page_only": "Chỉ trang hiện tại",
   "studio.redact.run_btn": "Ẩn tự động ngay",
   "studio.redact.no_matches": "Không tìm thấy mẫu khớp",
-  "studio.status.redacted_patterns": "Đã ẩn {count} kết quả trên {pages} trang"
+  "studio.status.redacted_patterns": "Đã ẩn {count} kết quả trên {pages} trang",
+  "editor.custom_color": "Màu tô sáng tùy chỉnh",
+  "studio.text_markup.underlined": "Đã gạch chân văn bản đã chọn",
+  "studio.text_markup.struck": "Đã gạch ngang văn bản đã chọn",
+  "studio.comments.icon_style": "Kiểu biểu tượng ghi chú",
+  "studio.comments.icon_badge": "Huy hiệu (!)",
+  "studio.comments.icon_note": "Ghi chú",
+  "studio.comments.icon_pin": "Ghim",
+  "studio.comments.icon_flag": "Cờ",
+  "studio.comments.icon_star": "Sao",
+  "studio.comments.icon_dot": "Chấm"
 }

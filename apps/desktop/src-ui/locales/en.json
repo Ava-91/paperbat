@@ -1055,5 +1055,15 @@
   "studio.redact.current_page_only": "Current page only",
   "studio.redact.run_btn": "Auto-Redact Live",
   "studio.redact.no_matches": "No matching patterns found",
-  "studio.status.redacted_patterns": "Redacted {count} match(es) across {pages} page(s)"
+  "studio.status.redacted_patterns": "Redacted {count} match(es) across {pages} page(s)",
+  "editor.custom_color": "Custom highlight color",
+  "studio.text_markup.underlined": "Underlined selected text",
+  "studio.text_markup.struck": "Struck out selected text",
+  "studio.comments.icon_style": "Sticky note icon style",
+  "studio.comments.icon_badge": "Badge (!)",
+  "studio.comments.icon_note": "Note",
+  "studio.comments.icon_pin": "Pin",
+  "studio.comments.icon_flag": "Flag",
+  "studio.comments.icon_star": "Star",
+  "studio.comments.icon_dot": "Dot"
 }

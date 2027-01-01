@@ -23,20 +23,21 @@ use pdf_core::{
     PageEditableContent, PageTransform, PdfError, PdfMetadata, PdfRenderCache, PdfSummary,
     PreflightReport, RedactPreset, RgbColor, SearchHit, SignatureExtractOptions, SignatureInfo,
     SigningIdentity, SigningIdentityInfo, SigningTime, SystemFontFamily, TemplateKind,
-    TextEditStyle, add_freehand_ink, add_header_footer_bates, add_highlight_rect, add_redact_rect,
-    add_stamp, add_sticky_note, add_text_annotation_rich, add_text_highlight, add_watermark,
-    burst_pdf, compare_pdfs, compress_pdf, create_identity_pkcs12, create_sample_pdf,
-    create_template_pdf_localized, crop_page_to_rect, crop_pages, delete_annotation,
-    delete_pdf_image, docx_to_pdf, edit_text_block_styled, export_pages_to_images, export_to_docx,
-    export_to_html, export_to_markdown, extract_signature_image, extract_text, fill_form_fields,
-    find_and_replace_text, images_to_pdf, insert_blank_page, insert_image_on_page,
-    insert_pages_from_files, inspect_page_elements, inspect_pdf, inspect_pdf_unlocked,
-    inspect_signatures, list_annotations, list_bookmarks, list_form_fields, list_system_fonts,
-    merge_pdfs, ocr_pdf_with_progress, ocr_status, parse_page_ranges, preflight_audit,
-    probe_insert_file, protect_pdf, read_image_preview_png, redact_text_patterns,
-    reorder_and_transform, replace_pdf_image, sanitize_metadata, search_text, set_bookmarks,
-    sign_pdf_with_certificate, split_pdf, split_pdf_by_bookmarks, stamp_signature_png_pages,
-    summarize_pdf, unlock_pdf, update_annotation, update_metadata, write_identity_file,
+    TextEditStyle, TextMarkupKind, add_freehand_ink, add_header_footer_bates, add_highlight_rect,
+    add_redact_rect, add_stamp, add_sticky_note, add_text_annotation_rich, add_text_highlight,
+    add_text_markup, add_watermark, burst_pdf, compare_pdfs, compress_pdf, create_identity_pkcs12,
+    create_sample_pdf, create_template_pdf_localized, crop_page_to_rect, crop_pages,
+    delete_annotation, delete_pdf_image, docx_to_pdf, edit_text_block_styled,
+    export_pages_to_images, export_to_docx, export_to_html, export_to_markdown,
+    extract_signature_image, extract_text, fill_form_fields, find_and_replace_text, images_to_pdf,
+    insert_blank_page, insert_image_on_page, insert_pages_from_files, inspect_page_elements,
+    inspect_pdf, inspect_pdf_unlocked, inspect_signatures, list_annotations, list_bookmarks,
+    list_form_fields, list_system_fonts, merge_pdfs, ocr_pdf_with_progress, ocr_status,
+    parse_page_ranges, preflight_audit, probe_insert_file, protect_pdf, read_image_preview_png,
+    redact_text_patterns, reorder_and_transform, replace_pdf_image, sanitize_metadata, search_text,
+    set_bookmarks, sign_pdf_with_certificate, split_pdf, split_pdf_by_bookmarks,
+    stamp_signature_png_pages, summarize_pdf, unlock_pdf, update_annotation, update_metadata,
+    write_identity_file,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -858,6 +859,34 @@ async fn cmd_add_text_highlight(
 }
 
 #[tauri::command]
+async fn cmd_add_text_markup(
+    input: String,
+    page: u32,
+    rects: Vec<NormalizedRect>,
+    color: RgbColor,
+    kind: String,
+    text: String,
+    output: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let markup_kind = TextMarkupKind::from_name(&kind)
+            .ok_or_else(|| PdfError::InvalidInput(format!("Unknown text markup kind '{kind}'")))?;
+        add_text_markup(
+            &PathBuf::from(input),
+            page,
+            &rects,
+            color,
+            markup_kind,
+            &text,
+            &PathBuf::from(output),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn cmd_add_redact(
     input: String,
     page: u32,
@@ -1150,7 +1179,10 @@ async fn cmd_summarize_pdf(path: String, max_points: usize) -> Result<PdfSummary
 }
 
 #[tauri::command]
-async fn cmd_create_template_pdf(kind: TemplateKind, locale: Option<String>) -> Result<String, String> {
+async fn cmd_create_template_pdf(
+    kind: TemplateKind,
+    locale: Option<String>,
+) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let slug = match kind {
             TemplateKind::Invoice => "invoice",
@@ -1437,11 +1469,8 @@ async fn cmd_split_pdf_by_bookmarks(
     output_dir: String,
 ) -> Result<Vec<BookmarkSplitFileDto>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let files = split_pdf_by_bookmarks(
-            &PathBuf::from(input),
-            max_depth,
-            &PathBuf::from(output_dir),
-        )?;
+        let files =
+            split_pdf_by_bookmarks(&PathBuf::from(input), max_depth, &PathBuf::from(output_dir))?;
         Ok::<_, pdf_core::PdfError>(
             files
                 .into_iter()
@@ -2079,6 +2108,7 @@ pub fn run() {
             cmd_add_text,
             cmd_add_highlight,
             cmd_add_text_highlight,
+            cmd_add_text_markup,
             cmd_add_redact,
             cmd_redact_patterns,
             cmd_add_stamp,
@@ -2190,10 +2220,7 @@ mod tests {
                 && let Some(end) = s[i + 1..].find('}')
             {
                 let name = &s[i + 1..i + 1 + end];
-                if !name.is_empty()
-                    && name
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                if !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
                 {
                     out.insert(name.to_string());
                 }
@@ -2252,7 +2279,10 @@ mod tests {
             for (k, en_v) in &en {
                 let en_s = en_v.as_str().unwrap_or("");
                 let loc_s = map[k].as_str().unwrap_or("");
-                assert!(!loc_s.trim().is_empty(), "{code}.json has empty value for {k}");
+                assert!(
+                    !loc_s.trim().is_empty(),
+                    "{code}.json has empty value for {k}"
+                );
                 assert_eq!(
                     extract_placeholders(en_s),
                     extract_placeholders(loc_s),

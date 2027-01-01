@@ -1055,5 +1055,15 @@
   "studio.redact.current_page_only": "仅当前页",
   "studio.redact.run_btn": "立即自动密文",
   "studio.redact.no_matches": "未找到匹配内容",
-  "studio.status.redacted_patterns": "已在 {pages} 页上密文处理 {count} 处匹配"
+  "studio.status.redacted_patterns": "已在 {pages} 页上密文处理 {count} 处匹配",
+  "editor.custom_color": "自定义高亮颜色",
+  "studio.text_markup.underlined": "已为所选文本添加下划线",
+  "studio.text_markup.struck": "已为所选文本添加删除线",
+  "studio.comments.icon_style": "批注图标样式",
+  "studio.comments.icon_badge": "徽章 (!)",
+  "studio.comments.icon_note": "便签",
+  "studio.comments.icon_pin": "图钉",
+  "studio.comments.icon_flag": "旗标",
+  "studio.comments.icon_star": "星标",
+  "studio.comments.icon_dot": "圆点"
 }

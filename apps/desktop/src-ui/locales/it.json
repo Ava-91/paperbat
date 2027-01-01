@@ -128,7 +128,7 @@
   "editor.sup": "Apice",
   "editor.sys_fonts": "Font di sistema",
   "editor.title": "Modifica testo PDF",
-  "editor.underline": "Sottolineato",
+  "editor.underline": "Sottolinea",
   "footer.version_update": "Paperbat {current} (v{latest} disponibile)",
   "home.all_available_tools": "Tutti gli strumenti",
   "home.browser_pdfs.btn": "Guida",
@@ -1055,5 +1055,15 @@
   "studio.redact.current_page_only": "Solo pagina corrente",
   "studio.redact.run_btn": "Oscura automaticamente",
   "studio.redact.no_matches": "Nessuna corrispondenza trovata",
-  "studio.status.redacted_patterns": "Oscurate {count} corrispondenze su {pages} pagina/e"
+  "studio.status.redacted_patterns": "Oscurate {count} corrispondenze su {pages} pagina/e",
+  "editor.custom_color": "Colore evidenziatore personalizzato",
+  "studio.text_markup.underlined": "Testo selezionato sottolineato",
+  "studio.text_markup.struck": "Testo selezionato barrato",
+  "studio.comments.icon_style": "Stile icona nota",
+  "studio.comments.icon_badge": "Badge (!)",
+  "studio.comments.icon_note": "Nota",
+  "studio.comments.icon_pin": "Spillo",
+  "studio.comments.icon_flag": "Bandiera",
+  "studio.comments.icon_star": "Stella",
+  "studio.comments.icon_dot": "Punto"
 }

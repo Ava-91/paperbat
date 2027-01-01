@@ -1055,5 +1055,15 @@
   "studio.redact.current_page_only": "現在のページのみ",
   "studio.redact.run_btn": "自動墨消しを実行",
   "studio.redact.no_matches": "一致するパターンは見つかりませんでした",
-  "studio.status.redacted_patterns": "{pages} ページで {count} 件を墨消ししました"
+  "studio.status.redacted_patterns": "{pages} ページで {count} 件を墨消ししました",
+  "editor.custom_color": "カスタム蛍光色",
+  "studio.text_markup.underlined": "選択テキストに下線を引きました",
+  "studio.text_markup.struck": "選択テキストに取り消し線を引きました",
+  "studio.comments.icon_style": "付箋アイコンのスタイル",
+  "studio.comments.icon_badge": "バッジ (!)",
+  "studio.comments.icon_note": "メモ",
+  "studio.comments.icon_pin": "ピン",
+  "studio.comments.icon_flag": "フラグ",
+  "studio.comments.icon_star": "星",
+  "studio.comments.icon_dot": "ドット"
 }

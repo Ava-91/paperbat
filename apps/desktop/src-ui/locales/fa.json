@@ -128,7 +128,7 @@
   "editor.sup": "بالاوند",
   "editor.sys_fonts": "قلم‌های سیستم",
   "editor.title": "ویرایش متن PDF در همان جا",
-  "editor.underline": "زیرخط‌دار",
+  "editor.underline": "زیرخط",
   "footer.version_update": "Paperbat {current} (نسخهٔ v{latest} در دسترس است)",
   "home.all_available_tools": "همهٔ ابزارها",
   "home.browser_pdfs.btn": "راهنمای راه‌اندازی",
@@ -1055,5 +1055,15 @@
   "studio.redact.current_page_only": "فقط صفحه فعلی",
   "studio.redact.run_btn": "سانسور خودکار فوری",
   "studio.redact.no_matches": "مورد مطابقی یافت نشد",
-  "studio.status.redacted_patterns": "{count} مورد در {pages} صفحه سانسور شد"
+  "studio.status.redacted_patterns": "{count} مورد در {pages} صفحه سانسور شد",
+  "editor.custom_color": "رنگ برجسته‌سازی سفارشی",
+  "studio.text_markup.underlined": "زیر متن انتخاب‌شده خط کشیده شد",
+  "studio.text_markup.struck": "روی متن انتخاب‌شده خط کشیده شد",
+  "studio.comments.icon_style": "سبک نماد یادداشت",
+  "studio.comments.icon_badge": "نشان (!)",
+  "studio.comments.icon_note": "یادداشت",
+  "studio.comments.icon_pin": "سنجاق",
+  "studio.comments.icon_flag": "پرچم",
+  "studio.comments.icon_star": "ستاره",
+  "studio.comments.icon_dot": "نقطه"
 }

@@ -16,15 +16,15 @@ pub mod ocr_ppocr;
 pub mod organize;
 mod page;
 pub mod pro_tools;
-mod template_strings;
-mod template_strings_ru;
-mod text_encoding;
 pub mod protect;
 pub mod redact;
 pub mod render;
 pub mod rtl;
 pub mod sign;
 pub mod signature_image;
+mod template_strings;
+mod template_strings_ru;
+mod text_encoding;
 
 use thiserror::Error;
 
@@ -100,8 +100,9 @@ pub(crate) fn write_atomic(
 }
 
 pub use annotate::{
-    AddTextOptions, RgbColor, add_highlight_rect, add_stamp, add_text_annotation,
-    add_text_annotation_rich, add_text_annotation_styled, add_text_highlight, add_watermark,
+    AddTextOptions, RgbColor, TextMarkupKind, add_highlight_rect, add_stamp, add_text_annotation,
+    add_text_annotation_rich, add_text_annotation_styled, add_text_highlight, add_text_markup,
+    add_watermark,
 };
 pub use cert_sign::{
     AppearanceLabels, CertSignOptions, NewIdentity, SigningIdentity, SigningIdentityInfo,
@@ -152,8 +153,9 @@ pub use organize::{
 pub use pro_tools::{
     CompareReport, CropMargins, DocumentAnnotation, HeaderFooterConfig, NormPoint, PdfSummary,
     TemplateKind, add_freehand_ink, add_header_footer_bates, add_sticky_note, compare_pdfs,
-    create_template_pdf, create_template_pdf_localized, crop_page_to_rect, crop_pages, delete_annotation, list_annotations,
-    sanitize_metadata, summarize_pdf, update_annotation, update_metadata,
+    create_template_pdf, create_template_pdf_localized, crop_page_to_rect, crop_pages,
+    delete_annotation, list_annotations, sanitize_metadata, summarize_pdf, update_annotation,
+    update_metadata,
 };
 pub use protect::{ProtectPermissions, protect_pdf, protect_pdf_with_permissions};
 pub use redact::{PatternRedactReport, RedactPreset, add_redact_rect, redact_text_patterns};

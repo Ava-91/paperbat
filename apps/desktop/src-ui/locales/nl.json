@@ -1055,5 +1055,15 @@
   "studio.redact.current_page_only": "Alleen huidige pagina",
   "studio.redact.run_btn": "Automatisch zwartmaken",
   "studio.redact.no_matches": "Geen overeenkomsten gevonden",
-  "studio.status.redacted_patterns": "{count} treffer(s) zwartgemaakt op {pages} pagina('s)"
+  "studio.status.redacted_patterns": "{count} treffer(s) zwartgemaakt op {pages} pagina('s)",
+  "editor.custom_color": "Aangepaste markeerkleur",
+  "studio.text_markup.underlined": "Geselecteerde tekst onderstreept",
+  "studio.text_markup.struck": "Geselecteerde tekst doorgehaald",
+  "studio.comments.icon_style": "Pictogramstijl voor notities",
+  "studio.comments.icon_badge": "Badge (!)",
+  "studio.comments.icon_note": "Notitie",
+  "studio.comments.icon_pin": "Speld",
+  "studio.comments.icon_flag": "Vlag",
+  "studio.comments.icon_star": "Ster",
+  "studio.comments.icon_dot": "Punt"
 }

@@ -20,6 +20,31 @@ use leptos::prelude::*;
 use std::collections::HashMap;
 use wasm_bindgen::{JsCast, JsValue};
 
+/// Validate a 7-character `#rrggbb` hex color string for custom highlight/markup pickers.
+fn normalize_custom_hex_color(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.len() == 7
+        && trimmed.starts_with('#')
+        && trimmed.bytes().skip(1).all(|b| b.is_ascii_hexdigit())
+    {
+        trimmed.to_ascii_lowercase()
+    } else {
+        "#a855f7".to_string()
+    }
+}
+
+/// Normalize a persisted sticky note icon style identifier to a supported value.
+fn normalize_comment_icon_style(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "note" => "note",
+        "pin" => "pin",
+        "flag" => "flag",
+        "star" => "star",
+        "dot" => "dot",
+        _ => "badge",
+    }
+}
+
 /// Keep outline depth transitions valid: the first item sits at depth 0 and no item may
 /// jump more than one level deeper than its immediate predecessor.
 fn normalize_bookmark_depths(items: &mut [BookmarkItem]) {
@@ -1540,6 +1565,10 @@ pub fn DocumentStudio(
     let (marker_hex, set_marker_hex) = signal(HIGHLIGHT_SWATCHES[0].to_string());
     let (region_highlight_hex, set_region_highlight_hex) =
         signal(HIGHLIGHT_SWATCHES[0].to_string());
+    let init_custom_hl = tauri_api::storage_get("paperbat.studio.custom_highlight_hex")
+        .map(|s| normalize_custom_hex_color(&s))
+        .unwrap_or_else(|| "#a855f7".to_string());
+    let (custom_highlight_hex, set_custom_highlight_hex) = signal(init_custom_hl);
 
     // Native print dialog state
     let (print_modal_open, set_print_modal_open) = signal(false);
@@ -1685,6 +1714,9 @@ pub fn DocumentStudio(
     let init_comment_blink = tauri_api::storage_get("paperbat.comments.blink")
         .map(|s| s == "1" || s == "true")
         .unwrap_or(false);
+    let init_comment_icon_style = tauri_api::storage_get("paperbat.comments.icon_style")
+        .map(|s| normalize_comment_icon_style(&s).to_string())
+        .unwrap_or_else(|| "badge".to_string());
     let (annotations, set_annotations) = signal::<Vec<DocumentAnnotation>>(Vec::new());
     let (comments_panel_open, set_comments_panel_open) = signal(false);
     let (focused_annot_id, set_focused_annot_id) = signal::<Option<String>>(None);
@@ -1692,6 +1724,7 @@ pub fn DocumentStudio(
     let (comment_font_size, set_comment_font_size) = signal::<u32>(init_comment_font);
     let (comment_box_size, set_comment_box_size) = signal::<u32>(init_comment_box);
     let (comment_blink, set_comment_blink) = signal::<bool>(init_comment_blink);
+    let (comment_icon_style, set_comment_icon_style) = signal::<String>(init_comment_icon_style);
 
     // Offline OCR state (built-in ocrs, Tesseract, and native Windows OCR)
     let (ocr_status_info, set_ocr_status_info) = signal::<Option<tauri_api::OcrStatus>>(None);
@@ -2411,8 +2444,8 @@ pub fn DocumentStudio(
         }
     };
 
-    // Apply a marker highlight to the words described by the pending text selection.
-    let apply_text_highlight = move |hex: String| {
+    // Apply a text-selection markup (highlight, underline, or strikeout) to the pending selection.
+    let apply_text_markup = move |hex: String, kind: &'static str| {
         let Some(pop) = selection_popover.get_untracked() else {
             return;
         };
@@ -2429,21 +2462,33 @@ pub fn DocumentStudio(
         set_busy.set(true);
         wasm_bindgen_futures::spawn_local(async move {
             let res = async {
-                let out = tauri_api::create_temp_output("text_highlight").await?;
-                tauri_api::add_text_highlight(&path, page, &pop.rects, color, &pop.text, &out)
+                let out = tauri_api::create_temp_output("text_markup").await?;
+                tauri_api::add_text_markup(&path, page, &pop.rects, color, kind, &pop.text, &out)
                     .await?;
                 Ok::<String, String>(out)
             }
             .await;
             match res {
-                Ok(out) => on_apply_edit.run((
-                    out,
-                    i18n.t("studio.text_highlight.applied", "Highlighted selected text"),
-                )),
+                Ok(out) => {
+                    let msg = match kind {
+                        "underline" => {
+                            i18n.t("studio.text_markup.underlined", "Underlined selected text")
+                        }
+                        "strikeout" => {
+                            i18n.t("studio.text_markup.struck", "Struck out selected text")
+                        }
+                        _ => i18n.t("studio.text_highlight.applied", "Highlighted selected text"),
+                    };
+                    on_apply_edit.run((out, msg));
+                }
                 Err(err) => on_status.run((StatusKind::Err, err)),
             }
             set_busy.try_set(false);
         });
+    };
+
+    let apply_text_highlight = move |hex: String| {
+        apply_text_markup(hex, "highlight");
     };
 
     // Helper: rotate a page in the local page list
@@ -7133,6 +7178,25 @@ pub fn DocumentStudio(
                                     >
                                         {move || i18n.t("studio.comments.blink", "Blink")}
                                     </button>
+                                    <select
+                                        class="select"
+                                        style="width:auto;height:22px;font-size:11px;padding:0 4px"
+                                        title=move || i18n.t("studio.comments.icon_style", "Sticky note icon style")
+                                        aria-label=move || i18n.t("studio.comments.icon_style", "Sticky note icon style")
+                                        prop:value=move || comment_icon_style.get()
+                                        on:change=move |ev| {
+                                            let norm = normalize_comment_icon_style(&event_target_value(&ev)).to_string();
+                                            tauri_api::storage_set("paperbat.comments.icon_style", &norm);
+                                            set_comment_icon_style.set(norm);
+                                        }
+                                    >
+                                        <option value="badge">{move || i18n.t("studio.comments.icon_badge", "Badge (!)")}</option>
+                                        <option value="note">{move || i18n.t("studio.comments.icon_note", "Note")}</option>
+                                        <option value="pin">{move || i18n.t("studio.comments.icon_pin", "Pin")}</option>
+                                        <option value="flag">{move || i18n.t("studio.comments.icon_flag", "Flag")}</option>
+                                        <option value="star">{move || i18n.t("studio.comments.icon_star", "Star")}</option>
+                                        <option value="dot">{move || i18n.t("studio.comments.icon_dot", "Dot")}</option>
+                                    </select>
                                 </div>
 
                                 <div class="comments-list-scroll">
@@ -7292,7 +7356,10 @@ pub fn DocumentStudio(
                                                 let annot_focus = annot.clone();
                                                 // Highlights can be removed again: delete_annotation
                                                 // also strips the tagged fill from the page content.
-                                                let can_remove = annot.subtype == "Highlight";
+                                                let can_remove = matches!(
+                                                    annot.subtype.as_str(),
+                                                    "Highlight" | "Underline" | "StrikeOut"
+                                                );
                                                 let annot_del = annot.clone();
                                                 view! {
                                                     <div
@@ -7695,6 +7762,20 @@ pub fn DocumentStudio(
                                                 />
                                             }
                                         }).collect_view()}
+                                        <input
+                                            type="color"
+                                            class="wb-swatch"
+                                            style="padding:0;border:1px solid var(--border-strong);cursor:pointer;background:transparent"
+                                            title=move || i18n.t("editor.custom_color", "Custom highlight color")
+                                            aria-label=move || i18n.t("editor.custom_color", "Custom highlight color")
+                                            prop:value=move || custom_highlight_hex.get()
+                                            on:input=move |ev| {
+                                                let hex = normalize_custom_hex_color(&event_target_value(&ev));
+                                                tauri_api::storage_set("paperbat.studio.custom_highlight_hex", &hex);
+                                                set_custom_highlight_hex.set(hex.clone());
+                                                set_region_highlight_hex.set(hex);
+                                            }
+                                        />
                                     </>
                                 }.into_any(),
                                 QuickMode::Redact => view! {
@@ -8693,6 +8774,43 @@ pub fn DocumentStudio(
                                                                             />
                                                                         }
                                                                     }).collect_view()}
+                                                                    <input
+                                                                        type="color"
+                                                                        class="wb-swatch"
+                                                                        style="padding:0;border:1px solid var(--border-strong);cursor:pointer;background:transparent"
+                                                                        title=move || i18n.t("editor.custom_color", "Custom highlight color")
+                                                                        aria-label=move || i18n.t("editor.custom_color", "Custom highlight color")
+                                                                        prop:value=move || custom_highlight_hex.get()
+                                                                        on:input=move |ev| {
+                                                                            let hex = normalize_custom_hex_color(&event_target_value(&ev));
+                                                                            tauri_api::storage_set("paperbat.studio.custom_highlight_hex", &hex);
+                                                                            set_custom_highlight_hex.set(hex.clone());
+                                                                            set_marker_hex.set(hex);
+                                                                        }
+                                                                    />
+                                                                    <span style="width:1px;height:16px;background:var(--border-strong);margin:0 2px" />
+                                                                    <button
+                                                                        type="button"
+                                                                        class="btn btn-sm"
+                                                                        style="min-width:22px;height:22px;padding:0 5px;font-weight:700;text-decoration:underline"
+                                                                        title=move || i18n.t("editor.underline", "Underline")
+                                                                        aria-label=move || i18n.t("editor.underline", "Underline")
+                                                                        on:click=move |ev: leptos::ev::MouseEvent| {
+                                                                            ev.stop_propagation();
+                                                                            apply_text_markup(marker_hex.get_untracked(), "underline");
+                                                                        }
+                                                                    >"U"</button>
+                                                                    <button
+                                                                        type="button"
+                                                                        class="btn btn-sm"
+                                                                        style="min-width:22px;height:22px;padding:0 5px;font-weight:700;text-decoration:line-through"
+                                                                        title=move || i18n.t("editor.strikethrough", "Strikethrough")
+                                                                        aria-label=move || i18n.t("editor.strikethrough", "Strikethrough")
+                                                                        on:click=move |ev: leptos::ev::MouseEvent| {
+                                                                            ev.stop_propagation();
+                                                                            apply_text_markup(marker_hex.get_untracked(), "strikeout");
+                                                                        }
+                                                                    >"S"</button>
                                                                 </div>
                                                             }
                                                         })
@@ -8751,7 +8869,19 @@ pub fn DocumentStudio(
                                                                             focus_annotation(annot_click.clone(), true);
                                                                         }
                                                                     >
-                                                                        {if is_done { "v" } else { "!" }}
+                                                                        {move || if is_done {
+                                                                            "v".into_any()
+                                                                        } else {
+                                                                            let icon_sz = ((box_sz as f32) * 0.56).round().max(10.0) as u16;
+                                                                            match comment_icon_style.get().as_str() {
+                                                                                "note" => svg_icon(IC_COMMENT, icon_sz, "currentColor").into_any(),
+                                                                                "pin" => svg_icon(IC_PIN, icon_sz, "currentColor").into_any(),
+                                                                                "flag" => svg_icon(IC_BOOKMARK, icon_sz, "currentColor").into_any(),
+                                                                                "star" => svg_icon(IC_STAR, icon_sz, "currentColor").into_any(),
+                                                                                "dot" => "•".into_any(),
+                                                                                _ => "!".into_any(),
+                                                                            }
+                                                                        }}
                                                                     </button>
                                                                 }.into_any()
                                                             } else {
@@ -8760,9 +8890,12 @@ pub fn DocumentStudio(
                                                                 } else {
                                                                     annot.subtype.clone()
                                                                 };
-                                                                // Highlights are painted into the page content; their
-                                                                // marker box must not swallow text-selection drags.
-                                                                let passive = annot.subtype == "Highlight";
+                                                                // Highlights/underlines/strikeouts are painted into the page content;
+                                                                // their marker box must not swallow text-selection drags.
+                                                                let passive = matches!(
+                                                                    annot.subtype.as_str(),
+                                                                    "Highlight" | "Underline" | "StrikeOut"
+                                                                );
                                                                 let style_str = format!(
                                                                     "left:{:.3}%;top:{:.3}%;width:{:.3}%;height:{:.3}%;",
                                                                     annot.rect.x * 100.0,
@@ -11128,5 +11261,15 @@ mod bookmark_and_redact_ui_tests {
         let parsed = parse_custom_redact_terms(" Acme Corp,  \nsecret-1\r\nAcme Corp,  secret-2  ");
         assert_eq!(parsed, vec!["Acme Corp", "secret-1", "secret-2"]);
         assert!(parse_custom_redact_terms(" , \n ").is_empty());
+    }
+
+    #[test]
+    fn custom_hex_and_comment_icon_style_normalize_safely() {
+        assert_eq!(super::normalize_custom_hex_color(" #FF00AA "), "#ff00aa");
+        assert_eq!(super::normalize_custom_hex_color("bad"), "#a855f7");
+        assert_eq!(super::normalize_custom_hex_color("#12345z"), "#a855f7");
+        assert_eq!(super::normalize_comment_icon_style("PIN"), "pin");
+        assert_eq!(super::normalize_comment_icon_style("star"), "star");
+        assert_eq!(super::normalize_comment_icon_style("unknown"), "badge");
     }
 }

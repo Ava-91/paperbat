@@ -1055,5 +1055,15 @@
   "studio.redact.current_page_only": "الصفحة الحالية فقط",
   "studio.redact.run_btn": "تنقيح تلقائي فوري",
   "studio.redact.no_matches": "لم يتم العثور على مطابقات",
-  "studio.status.redacted_patterns": "تم تنقيح {count} مطابقة عبر {pages} صفحة"
+  "studio.status.redacted_patterns": "تم تنقيح {count} مطابقة عبر {pages} صفحة",
+  "editor.custom_color": "لون تمييز مخصص",
+  "studio.text_markup.underlined": "تم تسطير النص المحدد",
+  "studio.text_markup.struck": "تم شطب النص المحدد",
+  "studio.comments.icon_style": "نمط أيقونة الملاحظة",
+  "studio.comments.icon_badge": "شارة (!)",
+  "studio.comments.icon_note": "ملاحظة",
+  "studio.comments.icon_pin": "دبوس",
+  "studio.comments.icon_flag": "علم",
+  "studio.comments.icon_star": "نجمة",
+  "studio.comments.icon_dot": "نقطة"
 }
