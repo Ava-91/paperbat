@@ -525,7 +525,7 @@ pub async fn pick_images() -> Vec<String> {
         "options": {
             "multiple": true,
             "directory": false,
-            "filters": [{ "name": "Images", "extensions": ["png", "jpg", "jpeg", "webp", "bmp"] }]
+            "filters": [{ "name": "Images", "extensions": ["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"] }]
         }
     });
     let Ok(val) = tauri_invoke::<serde_json::Value, _>("plugin:dialog|open", &args).await else {
@@ -548,7 +548,7 @@ pub async fn pick_single_image() -> Option<String> {
         "options": {
             "multiple": false,
             "directory": false,
-            "filters": [{ "name": "Images", "extensions": ["png", "jpg", "jpeg", "webp", "bmp"] }]
+            "filters": [{ "name": "Images", "extensions": ["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"] }]
         }
     });
     let val: serde_json::Value = tauri_invoke("plugin:dialog|open", &args).await.ok()?;
@@ -562,10 +562,10 @@ pub async fn pick_insertable_files() -> Vec<String> {
             "multiple": true,
             "directory": false,
             "filters": [
-                { "name": "PDF, Word & Images", "extensions": ["pdf", "docx", "png", "jpg", "jpeg", "webp", "bmp"] },
+                { "name": "PDF, Word & Images", "extensions": ["pdf", "docx", "png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"] },
                 { "name": "PDF Documents", "extensions": ["pdf"] },
                 { "name": "Word Documents (.docx)", "extensions": ["docx"] },
-                { "name": "Images", "extensions": ["png", "jpg", "jpeg", "webp", "bmp"] }
+                { "name": "Images", "extensions": ["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"] }
             ]
         }
     });
