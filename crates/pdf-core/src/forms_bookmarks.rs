@@ -345,6 +345,175 @@ pub fn list_bookmarks(path: &Path) -> Result<Vec<BookmarkItem>> {
     Ok(list_bookmarks_from_doc(&doc, total_pages, &pages))
 }
 
+/// Replace a PDF's `/Outlines` bookmark tree with the provided flat pre-order list of items.
+/// Passing an empty slice removes `/Outlines` from the document catalog.
+pub fn set_bookmarks(input: &Path, items: &[BookmarkItem], output: &Path) -> Result<usize> {
+    let mut doc = crate::load::document(input)?;
+    let pages = doc.get_pages();
+    let total_pages = pages.len() as u32;
+
+    for item in items {
+        if item.title.trim().is_empty() {
+            return Err(PdfError::InvalidInput(
+                "Bookmark title cannot be empty".into(),
+            ));
+        }
+        if let Some(p) = item.page_number
+            && (p == 0 || p > total_pages)
+        {
+            return Err(PdfError::PageOutOfRange {
+                page: p,
+                total: total_pages,
+            });
+        }
+    }
+
+    if items.is_empty() {
+        if let Ok(root_id) = doc.trailer.get(b"Root").and_then(Object::as_reference)
+            && let Ok(cat) = doc.get_object_mut(root_id).and_then(Object::as_dict_mut)
+        {
+            cat.remove(b"Outlines");
+        }
+        doc.prune_objects();
+        crate::save_doc_atomic(&mut doc, output)?;
+        return Ok(0);
+    }
+
+    // Normalize hierarchy using a stack of (optional item index, depth). None = root /Outlines.
+    let n = items.len();
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); n + 1]; // index n is root
+    let mut parents: Vec<usize> = vec![n; n];
+    let mut stack: Vec<(usize, Option<u32>)> = vec![(n, None)];
+
+    for (idx, item) in items.iter().enumerate() {
+        let clamped_depth = match stack.last().and_then(|&(_, d)| d) {
+            None => 0,
+            Some(prev_d) => item.depth.min(prev_d.saturating_add(1)),
+        };
+        while let Some(&(_, d_opt)) = stack.last() {
+            match d_opt {
+                Some(d) if d >= clamped_depth => {
+                    stack.pop();
+                }
+                _ => break,
+            }
+        }
+        let parent_slot = stack.last().map(|&(slot, _)| slot).unwrap_or(n);
+        parents[idx] = parent_slot;
+        children[parent_slot].push(idx);
+        stack.push((idx, Some(clamped_depth)));
+    }
+
+    // Precompute total descendant counts for each slot.
+    let mut desc_count = vec![0usize; n + 1];
+    for slot in (0..n).rev() {
+        desc_count[slot] = children[slot]
+            .iter()
+            .map(|&c| 1 + desc_count[c])
+            .sum();
+    }
+    desc_count[n] = n;
+
+    let outlines_id = doc.new_object_id();
+    let item_ids: Vec<ObjectId> = (0..n).map(|_| doc.new_object_id()).collect();
+
+    for slot in 0..=n {
+        let kids = &children[slot];
+        for (pos, &child_idx) in kids.iter().enumerate() {
+            let item = &items[child_idx];
+            let parent_id = if slot == n {
+                outlines_id
+            } else {
+                item_ids[slot]
+            };
+            let mut dict = dictionary! {
+                "Title" => encode_pdf_text_string(item.title.trim()),
+                "Parent" => Object::Reference(parent_id),
+            };
+            if pos > 0 {
+                dict.set("Prev", Object::Reference(item_ids[kids[pos - 1]]));
+            }
+            if pos + 1 < kids.len() {
+                dict.set("Next", Object::Reference(item_ids[kids[pos + 1]]));
+            }
+            let own_kids = &children[child_idx];
+            if !own_kids.is_empty() {
+                dict.set("First", Object::Reference(item_ids[own_kids[0]]));
+                dict.set(
+                    "Last",
+                    Object::Reference(item_ids[own_kids[own_kids.len() - 1]]),
+                );
+                dict.set("Count", Object::Integer(desc_count[child_idx] as i64));
+            }
+            if let Some(p) = item.page_number
+                && let Some(&page_id) = pages.get(&p)
+            {
+                dict.set(
+                    "Dest",
+                    Object::Array(vec![
+                        Object::Reference(page_id),
+                        Object::Name(b"Fit".to_vec()),
+                    ]),
+                );
+            }
+            doc.objects.insert(item_ids[child_idx], dict.into());
+        }
+    }
+
+    let root_kids = &children[n];
+    let outlines_dict = dictionary! {
+        "Type" => "Outlines",
+        "First" => Object::Reference(item_ids[root_kids[0]]),
+        "Last" => Object::Reference(item_ids[root_kids[root_kids.len() - 1]]),
+        "Count" => Object::Integer(n as i64),
+    };
+    doc.objects.insert(outlines_id, outlines_dict.into());
+
+    let root_id = doc.trailer.get(b"Root")?.as_reference()?;
+    let cat = doc.get_object_mut(root_id)?.as_dict_mut()?;
+    cat.set("Outlines", Object::Reference(outlines_id));
+
+    doc.prune_objects();
+    crate::save_doc_atomic(&mut doc, output)?;
+    Ok(n)
+}
+
+/// Append a bookmark pointing at a 1-based page number to a PDF's outline tree.
+pub fn add_bookmark(
+    input: &Path,
+    title: &str,
+    page_1based: u32,
+    depth: u32,
+    output: &Path,
+) -> Result<usize> {
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return Err(PdfError::InvalidInput(
+            "Bookmark title cannot be empty".into(),
+        ));
+    }
+    let mut items = list_bookmarks(input)?;
+    items.push(BookmarkItem {
+        title: trimmed.to_string(),
+        page_number: Some(page_1based),
+        depth,
+    });
+    set_bookmarks(input, &items, output)
+}
+
+/// Delete a bookmark by its 0-based index in `list_bookmarks` order.
+pub fn delete_bookmark(input: &Path, index: usize, output: &Path) -> Result<usize> {
+    let mut items = list_bookmarks(input)?;
+    if index >= items.len() {
+        return Err(PdfError::InvalidInput(format!(
+            "Bookmark index {index} out of range (found {} bookmark(s))",
+            items.len()
+        )));
+    }
+    items.remove(index);
+    set_bookmarks(input, &items, output)
+}
+
 #[derive(Debug, Clone)]
 struct DiscoveredField {
     object_id: Option<ObjectId>,

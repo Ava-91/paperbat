@@ -332,7 +332,7 @@ People open tax returns, contracts, IDs, and medical forms in PDF editors, so Pa
 
 - **Questions, ideas, and feedback:** [GitHub Discussions](https://github.com/TargetZero1/paperbat/discussions)
 - **Bug reports and feature requests:** [Open an issue](https://github.com/TargetZero1/paperbat/issues/new/choose)
-- **Active tracks:** Prebuilt macOS `.dmg` releases ([#15](https://github.com/TargetZero1/paperbat/issues/15)), phased Android APK exploration ([#78](https://github.com/TargetZero1/paperbat/issues/78)), commercial-parity roadmap ([#44](https://github.com/TargetZero1/paperbat/issues/44)), and stricter default MCP roots planned for `v1.2.0` ([#67](https://github.com/TargetZero1/paperbat/issues/67)).
+- **Active tracks:** Phased roadmap in [`ROADMAP.md`](ROADMAP.md) (tracking [#44](https://github.com/TargetZero1/paperbat/issues/44)), prebuilt macOS `.dmg` releases ([#15](https://github.com/TargetZero1/paperbat/issues/15)), phased Android APK exploration ([#78](https://github.com/TargetZero1/paperbat/issues/78)), and stricter default MCP roots planned for `v1.2.0` ([#67](https://github.com/TargetZero1/paperbat/issues/67)).
 - **Changes and contributing:** See [`CHANGELOG.md`](CHANGELOG.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Star History

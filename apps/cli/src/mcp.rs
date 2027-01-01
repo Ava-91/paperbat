@@ -1,17 +1,17 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pdf_core::{
     CertSignOptions, CompressOptions, CompressPreset, CropMargins, HeaderFooterConfig,
-    ImageExportFormat, NormalizedRect, OcrRunOptions, ProtectPermissions, RgbColor,
-    SignatureExtractOptions, SigningIdentity, SigningTime, add_header_footer_bates,
+    ImageExportFormat, NormalizedRect, OcrRunOptions, ProtectPermissions, RedactPreset, RgbColor,
+    SignatureExtractOptions, SigningIdentity, SigningTime, add_bookmark, add_header_footer_bates,
     add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note, add_text_annotation,
     add_watermark, burst_pdf, compare_pdfs, compress_pdf, create_template_pdf_localized,
-    crop_pages, docx_to_pdf, export_pages_to_images, export_to_docx, export_to_html,
-    export_to_markdown, extract_signature_image, extract_text, fill_form_fields, images_to_pdf,
-    insert_blank_page, insert_file_pages_after, insert_image_on_page, inspect_pdf,
+    crop_pages, delete_bookmark, docx_to_pdf, export_pages_to_images, export_to_docx,
+    export_to_html, export_to_markdown, extract_signature_image, extract_text, fill_form_fields,
+    images_to_pdf, insert_blank_page, insert_file_pages_after, insert_image_on_page, inspect_pdf,
     inspect_signatures, list_bookmarks, list_form_fields, merge_pdfs, ocr_pdf_with_options,
-    parse_page_ranges, preflight_audit, protect_pdf_with_permissions, render_page_png,
-    rotate_pages, sanitize_metadata, search_text, sign_pdf_with_certificate, split_pdf,
-    split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf,
+    parse_page_ranges, preflight_audit, protect_pdf_with_permissions, redact_text_patterns,
+    render_page_png, rotate_pages, sanitize_metadata, search_text, sign_pdf_with_certificate,
+    split_pdf, split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf,
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -728,6 +728,50 @@ fn tool_definitions_part2() -> Value {
                             "kind",
                             "output"
                     ]
+            }
+    },
+    {
+            "name": "pdf_add_bookmark",
+            "description": "Append a bookmark (outline entry) pointing at a 1-based page number.",
+            "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                            "input": { "type": "string" },
+                            "title": { "type": "string" },
+                            "page": { "type": "integer", "minimum": 1, "default": 1 },
+                            "depth": { "type": "integer", "minimum": 0, "default": 0 },
+                            "output": { "type": "string" }
+                    },
+                    "required": ["input", "title", "output"]
+            }
+    },
+    {
+            "name": "pdf_delete_bookmark",
+            "description": "Delete a bookmark by its 0-based index from pdf_bookmarks.",
+            "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                            "input": { "type": "string" },
+                            "index": { "type": "integer", "minimum": 0 },
+                            "output": { "type": "string" }
+                    },
+                    "required": ["input", "index", "output"]
+            }
+    },
+    {
+            "name": "pdf_redact_pattern",
+            "description": "Automatically detect and permanently redact sensitive text patterns offline (presets: email, phone, credit-card, ssn, ipv4; and/or custom terms).",
+            "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                            "input": { "type": "string" },
+                            "presets": { "type": "array", "items": { "type": "string" } },
+                            "terms": { "type": "array", "items": { "type": "string" } },
+                            "case_sensitive": { "type": "boolean", "default": false },
+                            "pages": { "type": "string" },
+                            "output": { "type": "string" }
+                    },
+                    "required": ["input", "output"]
             }
     },
     {
@@ -1551,6 +1595,79 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
             let items = list_bookmarks(&path).map_err(|e| e.to_string())?;
             Ok(json!([{ "type": "text", "text": to_pretty_json(&items)? }]))
         }
+        "pdf_add_bookmark" => {
+            let input = policy.check_read_path(&get_str("input")?)?;
+            let output = policy.check_write_file(&get_str("output")?)?;
+            let title = get_str("title")?;
+            let page = args.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
+            let depth = args.get("depth").and_then(Value::as_u64).unwrap_or(0) as u32;
+            let total =
+                add_bookmark(&input, &title, page, depth, &output).map_err(|e| e.to_string())?;
+            Ok(
+                json!([{ "type": "text", "text": format!("Added bookmark '{title}' -> page {page} ({total} total) -> {}", output.display()) }]),
+            )
+        }
+        "pdf_delete_bookmark" => {
+            let input = policy.check_read_path(&get_str("input")?)?;
+            let output = policy.check_write_file(&get_str("output")?)?;
+            let index = args
+                .get("index")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| "Missing integer argument 'index'".to_string())?
+                as usize;
+            let total = delete_bookmark(&input, index, &output).map_err(|e| e.to_string())?;
+            Ok(
+                json!([{ "type": "text", "text": format!("Deleted bookmark #{index} ({total} remaining) -> {}", output.display()) }]),
+            )
+        }
+        "pdf_redact_pattern" => {
+            let input = policy.check_read_path(&get_str("input")?)?;
+            let output = policy.check_write_file(&get_str("output")?)?;
+            let mut presets = Vec::new();
+            if let Some(arr) = args.get("presets").and_then(Value::as_array) {
+                for item in arr {
+                    let raw = item
+                        .as_str()
+                        .ok_or_else(|| "Each item in 'presets' must be a string".to_string())?;
+                    let preset = RedactPreset::from_name(raw).ok_or_else(|| {
+                        format!(
+                            "Unknown redaction preset '{raw}'. Expected: email, phone, credit-card, ssn, ipv4"
+                        )
+                    })?;
+                    presets.push(preset);
+                }
+            }
+            let mut terms = Vec::new();
+            if let Some(arr) = args.get("terms").and_then(Value::as_array) {
+                for item in arr {
+                    let s = item
+                        .as_str()
+                        .ok_or_else(|| "Each item in 'terms' must be a string".to_string())?;
+                    terms.push(s.to_string());
+                }
+            }
+            let case_sensitive = args
+                .get("case_sensitive")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let target_pages = match args.get("pages").and_then(Value::as_str) {
+                Some(spec) => {
+                    let meta = inspect_pdf(&input).map_err(|e| e.to_string())?;
+                    Some(parse_page_ranges(spec, meta.page_count).map_err(|e| e.to_string())?)
+                }
+                None => None,
+            };
+            let report = redact_text_patterns(
+                &input,
+                &presets,
+                &terms,
+                case_sensitive,
+                target_pages.as_deref(),
+                &output,
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(json!([{ "type": "text", "text": to_pretty_json(&report)? }]))
+        }
         "pdf_list_forms" => {
             let path = policy.check_read_path(&get_str("path")?)?;
             let fields = list_form_fields(&path).map_err(|e| e.to_string())?;
@@ -2135,11 +2252,14 @@ mod tests {
             .iter()
             .filter_map(|t| t.get("name").and_then(Value::as_str))
             .collect();
-        assert_eq!(names.len(), 44);
+        assert_eq!(names.len(), 47);
         for expected in [
             "pdf_word_to_pdf",
             "pdf_template",
             "pdf_redact",
+            "pdf_redact_pattern",
+            "pdf_add_bookmark",
+            "pdf_delete_bookmark",
             "pdf_protect",
             "pdf_search",
         ] {
@@ -2172,6 +2292,9 @@ mod tests {
 
         let ro = McpSecurityPolicy::new(vec![], vec![], true, 10).unwrap();
         assert!(dispatch_tool("pdf_redact", &json!({}), &ro).is_err());
+        assert!(dispatch_tool("pdf_redact_pattern", &json!({}), &ro).is_err());
+        assert!(dispatch_tool("pdf_add_bookmark", &json!({}), &ro).is_err());
+        assert!(dispatch_tool("pdf_delete_bookmark", &json!({}), &ro).is_err());
         assert!(
             dispatch_tool(
                 "pdf_search",

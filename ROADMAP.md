@@ -1,0 +1,46 @@
+# Paperbat Roadmap
+
+This roadmap turns community feedback, open issues, and the commercial-parity audit in [#44](https://github.com/TargetZero1/paperbat/issues/44) into an ordered engineering plan.
+
+Every feature follows the same rules: pure Rust with `#![forbid(unsafe_code)]`, offline-first with zero telemetry, compact installer size, optional Cargo features for heavy dependencies, shared logic in `crates/pdf-core` exposed across Desktop, CLI, and MCP, and regression tests for each change.
+
+## Shipped on `main` since `v1.1.6`
+
+- **Granular PDF encryption permissions** ([#74](https://github.com/TargetZero1/paperbat/pull/74)): configurable print, copy, modify, annotate, fill-forms, assemble, and high-quality print restrictions.
+- **Text-selection highlight and deeper palette** ([#103](https://github.com/TargetZero1/paperbat/pull/103), [#126](https://github.com/TargetZero1/paperbat/pull/126)): `/Highlight` markup annotations with `/QuadPoints`, Multiply blending, clean removal, and deeper Tailwind 400 swatches.
+- **Word to PDF upgrades** ([#87](https://github.com/TargetZero1/paperbat/pull/87), [#120](https://github.com/TargetZero1/paperbat/pull/120)): headers, footers, `PAGE`/`NUMPAGES` fields, footnotes, tables, images, RTL layout, and an opt-in LibreOffice/Word engine.
+- **CLI and MCP parity plus in-place text editing** ([#89](https://github.com/TargetZero1/paperbat/pull/89), [#114](https://github.com/TargetZero1/paperbat/pull/114), [#123](https://github.com/TargetZero1/paperbat/pull/123)): 46+ CLI commands, 44+ MCP tools with unrestricted-root startup warnings, and CLI `text-blocks`, `edit-text`, and `replace-text`.
+- **Search, rendering, and OCR fixes** ([#102](https://github.com/TargetZero1/paperbat/issues/102), [#104](https://github.com/TargetZero1/paperbat/pull/104), [#111](https://github.com/TargetZero1/paperbat/pull/111), [#124](https://github.com/TargetZero1/paperbat/pull/124), [#127](https://github.com/TargetZero1/paperbat/pull/127)): crisp 1:1 physical-pixel rendering, per-document last-page memory, cross-block search highlights, macOS Homebrew Tesseract discovery, and tolerant calibre ToUnicode CMap decoding.
+- **Bookmark editing and pattern-based auto-redaction core/CLI/MCP/Tauri** (Batch 1, [#44](https://github.com/TargetZero1/paperbat/issues/44)): `set_bookmarks`, `add_bookmark`, `delete_bookmark`, and offline `redact_text_patterns` (email, phone, Luhn-checked credit card, SSN, IPv4, custom terms).
+- **Distribution and signing**: Scoop Extras ([#19973](https://github.com/ScoopInstaller/Extras/pull/19973)) merged, AppImageHub live, SignPath Foundation approved (2026-12-30), and Azure Pipelines signing config (`azure-pipelines.yml`) plus `SECURITY.md` Code Signing Policy live on `main`.
+
+## Phase 1 (`v1.1.8` / `v1.1.9`): Core Desktop, Privacy, and Distribution
+
+- **Bookmark editor UI** ([#44](https://github.com/TargetZero1/paperbat/issues/44) P1): wire `cmd_set_bookmarks` into the Bookmarks drawer (add, rename, nest, reorder, delete) with all 21 locales updated.
+- **Pattern-based redaction UI** ([#44](https://github.com/TargetZero1/paperbat/issues/44) P2): wire `cmd_redact_patterns` into the Redact panel with preset toggles, custom term list, and redacted summary report.
+- **Annotation and UI polish** ([#44](https://github.com/TargetZero1/paperbat/issues/44) P1, [#116](https://github.com/TargetZero1/paperbat/issues/116), [Discussion #119](https://github.com/TargetZero1/paperbat/discussions/119)): text-selection underline/strikethrough, custom HEX highlight color picker, sticky note icon styles, flexible minimum tab width, and 90-degree image rotation.
+- **TIFF / multi-page TIFF import** ([#118](https://github.com/TargetZero1/paperbat/issues/118)): evaluate `image` crate `tiff` feature binary-size impact and wire multi-page TIFF support into Images to PDF.
+- **Held contributor PR reviews**: Arrange/duplicate objects ([#113](https://github.com/TargetZero1/paperbat/pull/113) for [#100](https://github.com/TargetZero1/paperbat/issues/100)) and Bengali OpenType shaping ([#112](https://github.com/TargetZero1/paperbat/pull/112) for [#101](https://github.com/TargetZero1/paperbat/issues/101)).
+- **Code signing and platform builds**: SignPath-signed Windows releases once Azure DevOps is linked, official Apple Silicon + Intel macOS `.dmg` builds via Azure Pipelines ([#15](https://github.com/TargetZero1/paperbat/issues/15)), Winget merge ([#517532](https://github.com/microsoft/winget-pkgs/pull/517532)), and native Windows ARM64 ([#122](https://github.com/TargetZero1/paperbat/issues/122)).
+
+## Phase 2 (`v1.2.0`): Commercial-Parity Workflows
+
+- **Table extraction and Excel/CSV export** ([#44](https://github.com/TargetZero1/paperbat/issues/44) P1): pure-Rust table detector exporting `.csv` and `.xlsx` across Desktop, CLI, and MCP.
+- **Interactive AcroForm designer** ([#44](https://github.com/TargetZero1/paperbat/issues/44) P2): create and edit text fields, checkboxes, radio buttons, and dropdowns.
+- **Flatten annotations/forms and page resizing** ([#44](https://github.com/TargetZero1/paperbat/issues/44) P1): bake markups and widgets into page streams and resize/scale pages cleanly.
+- **Deeper sanitization and structured diff** ([#44](https://github.com/TargetZero1/paperbat/issues/44) P2): remove hidden metadata/XMP/embedded files and improve cross-page comparison output.
+- **Opt-in virtual PDF printer handoff** ([#115](https://github.com/TargetZero1/paperbat/issues/115)): `"Paperbat PDF"` backed by the inbox Windows PDF driver and a quiet watched folder (off by default, optional post-actions).
+- **Stricter default MCP filesystem roots** ([#67](https://github.com/TargetZero1/paperbat/issues/67)): move toward explicit `--read-root` / `--write-root` defaults in `v1.2.0`.
+
+## Phase 3 (`v1.3.0+`): Standards, Indexing, and Advanced Features
+
+- **PDF/A validation and generation** ([#44](https://github.com/TargetZero1/paperbat/issues/44) P3) plus configurable print preflight profiles.
+- **Persistent local full-text search index** ([#44](https://github.com/TargetZero1/paperbat/issues/44) P3) for large PDF collections inside PDF Spaces.
+- **OCR confidence and suspect review** ([#44](https://github.com/TargetZero1/paperbat/issues/44) P1): highlight low-confidence words for quick editing.
+- **Calibrated engineering measurements** ([#44](https://github.com/TargetZero1/paperbat/issues/44) P4): distance, perimeter, and area tools for drawings.
+- **Optional local AI / BYOK sidebar** ([#121](https://github.com/TargetZero1/paperbat/issues/121)): evaluate strictly opt-in, off-by-default integration (starting with local Ollama) without weakening the core offline CSP.
+- **Linux close crash investigation** ([#94](https://github.com/TargetZero1/paperbat/issues/94)): track WebKitGTK 2.52 SkiaGPUWorker shutdown behavior.
+
+## How to help
+
+Pick an open item from Phase 1 or Phase 2, open a small focused PR targeting `crates/pdf-core` first when possible, and link [#44](https://github.com/TargetZero1/paperbat/issues/44) in your PR description.

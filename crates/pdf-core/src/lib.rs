@@ -117,9 +117,10 @@ pub use edit_in_place::{
 pub use export_docs::{export_to_docx, export_to_html, export_to_markdown};
 pub use fonts::{SystemFontFamily, list_system_fonts};
 pub use forms_bookmarks::{
-    BookmarkItem, BookmarkSplitFile, FormFieldInfo, PreflightReport, burst_pdf, fill_form_fields,
-    insert_blank_page, insert_image_on_page, list_bookmarks, list_form_fields, preflight_audit,
-    read_image_preview_png, split_pdf_by_bookmarks,
+    BookmarkItem, BookmarkSplitFile, FormFieldInfo, PreflightReport, add_bookmark, burst_pdf,
+    delete_bookmark, fill_form_fields, insert_blank_page, insert_image_on_page, list_bookmarks,
+    list_form_fields, preflight_audit, read_image_preview_png, set_bookmarks,
+    split_pdf_by_bookmarks,
 };
 pub use inspect::{
     PageInfo, PdfMetadata, SearchHighlight, SearchHit, SearchMatch, extract_text, inspect_pdf,
@@ -155,7 +156,7 @@ pub use pro_tools::{
     sanitize_metadata, summarize_pdf, update_annotation, update_metadata,
 };
 pub use protect::{ProtectPermissions, protect_pdf, protect_pdf_with_permissions};
-pub use redact::add_redact_rect;
+pub use redact::{PatternRedactReport, RedactPreset, add_redact_rect, redact_text_patterns};
 pub use render::{
     ImageExportFormat, PdfRenderCache, RenderCacheStats, RenderedPage, export_pages_to_images,
     render_page_png, render_page_png_from_bytes,

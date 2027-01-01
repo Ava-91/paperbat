@@ -1699,6 +1699,14 @@ fn detect_line_alignment(
 /// lines and embedded images with exact glyph-metric bounding boxes.
 pub fn inspect_page_elements(path: &Path, page_1based: u32) -> Result<PageEditableContent> {
     let doc = crate::load::document(path)?;
+    inspect_page_elements_in_doc(&doc, page_1based)
+}
+
+/// Inspect a page inside an already-loaded document without reparsing the PDF.
+pub(crate) fn inspect_page_elements_in_doc(
+    doc: &Document,
+    page_1based: u32,
+) -> Result<PageEditableContent> {
     let pages = doc.get_pages();
     let total = pages.len() as u32;
     let Some(&page_id) = pages.get(&page_1based) else {
@@ -1708,7 +1716,7 @@ pub fn inspect_page_elements(path: &Path, page_1based: u32) -> Result<PageEditab
         });
     };
 
-    let (content, _) = inspect_page_internal(&doc, page_id, page_1based)?;
+    let (content, _) = inspect_page_internal(doc, page_id, page_1based)?;
     Ok(content)
 }
 
