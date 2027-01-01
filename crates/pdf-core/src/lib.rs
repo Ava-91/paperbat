@@ -115,7 +115,10 @@ pub use edit_in_place::{
     edit_text_block_in_place, edit_text_block_styled, find_and_replace_text, inspect_page_elements,
     replace_pdf_image, rotate_pdf_image,
 };
-pub use export_docs::{export_to_docx, export_to_html, export_to_markdown};
+pub use export_docs::{
+    ExtractedTable, export_tables_to_csv, export_tables_to_xlsx, export_to_docx, export_to_html,
+    export_to_markdown, extract_tables,
+};
 pub use fonts::{SystemFontFamily, list_system_fonts};
 pub use forms_bookmarks::{
     BookmarkItem, BookmarkSplitFile, FormFieldInfo, PreflightReport, add_bookmark, burst_pdf,

@@ -6,14 +6,14 @@ use pdf_core::{
     add_header_footer_bates, add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note,
     add_text_annotation, add_watermark, burst_pdf, compare_pdfs, compare_pdfs_all_pages,
     compress_pdf, create_template_pdf_localized, crop_pages, delete_bookmark, docx_to_pdf,
-    export_pages_to_images, export_to_docx, export_to_html, export_to_markdown,
-    extract_signature_image, extract_text, fill_form_fields, flatten_pdf, images_to_pdf,
-    insert_blank_page, insert_file_pages_after, insert_image_on_page, inspect_pdf,
-    inspect_signatures, list_bookmarks, list_form_fields, merge_pdfs, ocr_pdf_with_options,
-    parse_page_ranges, preflight_audit, protect_pdf_with_permissions, redact_text_patterns,
-    render_page_png, resize_pages, rotate_pages, sanitize_pdf_deep, search_text,
-    sign_pdf_with_certificate, split_pdf, split_pdf_by_bookmarks, stamp_signature_png_pages,
-    summarize_pdf, unlock_pdf,
+    export_pages_to_images, export_tables_to_csv, export_tables_to_xlsx, export_to_docx,
+    export_to_html, export_to_markdown, extract_signature_image, extract_tables, extract_text,
+    fill_form_fields, flatten_pdf, images_to_pdf, insert_blank_page, insert_file_pages_after,
+    insert_image_on_page, inspect_pdf, inspect_signatures, list_bookmarks, list_form_fields,
+    merge_pdfs, ocr_pdf_with_options, parse_page_ranges, preflight_audit,
+    protect_pdf_with_permissions, redact_text_patterns, render_page_png, resize_pages,
+    rotate_pages, sanitize_pdf_deep, search_text, sign_pdf_with_certificate, split_pdf,
+    split_pdf_by_bookmarks, stamp_signature_png_pages, summarize_pdf, unlock_pdf,
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -33,6 +33,7 @@ const READ_ONLY_TOOLS: &[&str] = &[
     "pdf_preflight",
     "pdf_compare",
     "pdf_compare_all",
+    "pdf_extract_tables",
     "pdf_summary",
     "pdf_signatures",
     "pdf_search",
@@ -509,6 +510,32 @@ fn tool_definitions_part1() -> Value {
                     "type": "object",
                     "properties": {
                         "input": { "type": "string" },
+                        "output": { "type": "string" }
+                    },
+                    "required": ["input", "output"]
+                }
+            },
+            {
+                "name": "pdf_extract_tables",
+                "description": "Detect multi-column tables in a PDF and return structured JSON rows per page.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "input": { "type": "string" },
+                        "pages": { "type": "string" }
+                    },
+                    "required": ["input"]
+                }
+            },
+            {
+                "name": "pdf_export_tables",
+                "description": "Detect tables in a PDF and export them to CSV or Excel (.xlsx).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "input": { "type": "string" },
+                        "format": { "type": "string", "enum": ["csv", "xlsx"], "default": "csv" },
+                        "pages": { "type": "string" },
                         "output": { "type": "string" }
                     },
                     "required": ["input", "output"]
@@ -1627,6 +1654,48 @@ fn dispatch_tool(name: &str, args: &Value, policy: &McpSecurityPolicy) -> Result
                 json!([{ "type": "text", "text": format!("Exported {pages} pages to HTML at {}", output.display()) }]),
             )
         }
+        "pdf_extract_tables" => {
+            let input = policy.check_read_path(&get_str("input")?)?;
+            let meta = inspect_pdf(&input).map_err(|e| e.to_string())?;
+            let selected = match args.get("pages").and_then(Value::as_str) {
+                Some(spec) if !spec.trim().is_empty() => {
+                    Some(parse_page_ranges(spec, meta.page_count).map_err(|e| e.to_string())?)
+                }
+                _ => None,
+            };
+            let tables = extract_tables(&input, selected.as_deref()).map_err(|e| e.to_string())?;
+            Ok(
+                json!([{ "type": "text", "text": serde_json::to_string_pretty(&tables).unwrap_or_default() }]),
+            )
+        }
+        "pdf_export_tables" => {
+            let input = policy.check_read_path(&get_str("input")?)?;
+            let output = policy.check_write_file(&get_str("output")?)?;
+            let fmt = args
+                .get("format")
+                .and_then(Value::as_str)
+                .unwrap_or("csv")
+                .trim()
+                .to_ascii_lowercase();
+            let meta = inspect_pdf(&input).map_err(|e| e.to_string())?;
+            let selected = match args.get("pages").and_then(Value::as_str) {
+                Some(spec) if !spec.trim().is_empty() => {
+                    Some(parse_page_ranges(spec, meta.page_count).map_err(|e| e.to_string())?)
+                }
+                _ => None,
+            };
+            let count = match fmt.as_str() {
+                "csv" => export_tables_to_csv(&input, selected.as_deref(), &output),
+                "xlsx" | "excel" => export_tables_to_xlsx(&input, selected.as_deref(), &output),
+                _ => {
+                    return Err(format!("Unknown format '{fmt}'. Expected 'csv' or 'xlsx'."));
+                }
+            }
+            .map_err(|e| e.to_string())?;
+            Ok(
+                json!([{ "type": "text", "text": format!("Exported {count} table(s) as {fmt} -> {}", output.display()) }]),
+            )
+        }
         "pdf_preflight" => {
             let path = policy.check_read_path(&get_str("path")?)?;
             let report = preflight_audit(&path).map_err(|e| e.to_string())?;
@@ -2348,7 +2417,7 @@ mod tests {
             .iter()
             .filter_map(|t| t.get("name").and_then(Value::as_str))
             .collect();
-        assert_eq!(names.len(), 50);
+        assert_eq!(names.len(), 52);
         for expected in [
             "pdf_word_to_pdf",
             "pdf_template",
@@ -2357,6 +2426,8 @@ mod tests {
             "pdf_flatten",
             "pdf_resize_pages",
             "pdf_compare_all",
+            "pdf_extract_tables",
+            "pdf_export_tables",
             "pdf_add_bookmark",
             "pdf_delete_bookmark",
             "pdf_protect",
@@ -2394,6 +2465,7 @@ mod tests {
         assert!(dispatch_tool("pdf_redact_pattern", &json!({}), &ro).is_err());
         assert!(dispatch_tool("pdf_flatten", &json!({}), &ro).is_err());
         assert!(dispatch_tool("pdf_resize_pages", &json!({}), &ro).is_err());
+        assert!(dispatch_tool("pdf_export_tables", &json!({}), &ro).is_err());
         assert!(dispatch_tool("pdf_add_bookmark", &json!({}), &ro).is_err());
         assert!(dispatch_tool("pdf_delete_bookmark", &json!({}), &ro).is_err());
         assert!(

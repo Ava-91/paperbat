@@ -11,8 +11,9 @@ use pdf_core::{
     add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note, add_text_annotation,
     add_watermark, burst_pdf, compare_pdfs, compare_pdfs_all_pages, compress_pdf,
     create_identity_pkcs12, create_sample_pdf, create_template_pdf_localized, crop_pages,
-    delete_bookmark, docx_to_pdf, edit_text_block_styled, export_pages_to_images, export_to_docx,
-    export_to_html, export_to_markdown, extract_signature_image, extract_text, fill_form_fields,
+    delete_bookmark, docx_to_pdf, edit_text_block_styled, export_pages_to_images,
+    export_tables_to_csv, export_tables_to_xlsx, export_to_docx, export_to_html,
+    export_to_markdown, extract_signature_image, extract_tables, extract_text, fill_form_fields,
     find_and_replace_text, flatten_pdf, images_to_pdf, insert_blank_page,
     insert_file_pages_after, insert_image_on_page, inspect_page_elements, inspect_pdf,
     inspect_signatures, list_bookmarks, list_form_fields, merge_pdfs, ocr_pdf_with_options,
@@ -322,6 +323,24 @@ enum Commands {
     /// Export a PDF to a standalone responsive HTML document (.html)
     ExportHtml {
         input: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Detect multi-column tables in a PDF and print them
+    Tables {
+        input: PathBuf,
+        #[arg(long)]
+        pages: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Export detected PDF tables to CSV or Excel (.xlsx)
+    ExportTables {
+        input: PathBuf,
+        #[arg(long, default_value = "csv")]
+        format: String,
+        #[arg(long)]
+        pages: Option<String>,
         #[arg(short, long)]
         output: PathBuf,
     },
@@ -1247,6 +1266,58 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Commands::ExportHtml { input, output } => {
             let pages = export_to_html(&input, &output)?;
             println!("Exported {pages} pages to HTML -> {}", output.display());
+        }
+        Commands::Tables { input, pages, json } => {
+            let meta = inspect_pdf(&input)?;
+            let selected = match pages {
+                Some(spec) => Some(parse_page_ranges(&spec, meta.page_count)?),
+                None => None,
+            };
+            let tables = extract_tables(&input, selected.as_deref())?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&tables)?);
+            } else if tables.is_empty() {
+                println!("No tables detected.");
+            } else {
+                for (i, t) in tables.iter().enumerate() {
+                    println!(
+                        "Table {} (page {}, {} rows x {} cols):",
+                        i + 1,
+                        t.page_number,
+                        t.rows.len(),
+                        t.rows.first().map(Vec::len).unwrap_or(0)
+                    );
+                    for row in &t.rows {
+                        println!("  {}", row.join(" | "));
+                    }
+                }
+            }
+        }
+        Commands::ExportTables {
+            input,
+            format,
+            pages,
+            output,
+        } => {
+            let meta = inspect_pdf(&input)?;
+            let selected = match pages {
+                Some(spec) => Some(parse_page_ranges(&spec, meta.page_count)?),
+                None => None,
+            };
+            let fmt = format.trim().to_ascii_lowercase();
+            let count = match fmt.as_str() {
+                "csv" => export_tables_to_csv(&input, selected.as_deref(), &output)?,
+                "xlsx" | "excel" => export_tables_to_xlsx(&input, selected.as_deref(), &output)?,
+                _ => {
+                    return Err(
+                        format!("Unknown format '{format}'. Expected 'csv' or 'xlsx'.").into(),
+                    );
+                }
+            };
+            println!(
+                "Exported {count} table(s) as {fmt} -> {}",
+                output.display()
+            );
         }
         Commands::FromImages { output, images } => {
             let count = images_to_pdf(&images, &output)?;
